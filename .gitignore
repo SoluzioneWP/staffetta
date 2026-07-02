@@ -1,0 +1,14 @@
+# Dipendenze
+/vendor/
+/node_modules/
+
+# Build
+*.zip
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+.idea/
+.vscode/
