@@ -12,3 +12,6 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# Composer (solo dev, stub per analisi statica)
+/composer.lock

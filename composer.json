@@ -1,0 +1,10 @@
+{
+  "name": "soluzionewp/swp-server-track",
+  "description": "SWP Server Track — solo tooling di sviluppo (stub per l'analisi statica). Il plugin distribuito NON usa Composer/autoload: il runtime carica le classi via require_once.",
+  "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
+  "require-dev": {
+    "php-stubs/wordpress-stubs": "^6.9",
+    "php-stubs/woocommerce-stubs": "^10.9"
+  }
+}
