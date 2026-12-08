@@ -63,7 +63,7 @@ class Staffetta_Admin
     wp_enqueue_style('staffetta-admin', STAFFETTA_URL . 'assets/admin.css', [], STAFFETTA_VERSION);
   }
 
-  // ── Pagine ───────────────────────────────────────────────────────────────
+  // --- Pagine ---
 
   public function page_dashboard(): void
   {
@@ -140,7 +140,7 @@ class Staffetta_Admin
     return in_array($days, [1, 7, 30, 90, 365], true) ? $days : $default;
   }
 
-  // ── Azioni ───────────────────────────────────────────────────────────────
+  // --- Azioni ---
 
   public function action_test_event(): void
   {
@@ -194,7 +194,7 @@ class Staffetta_Admin
     exit;
   }
 
-  // ── Helper per le viste ──────────────────────────────────────────────────
+  // --- Helper per le viste ---
 
   public static function status_badge(string $status): string
   {

@@ -39,7 +39,7 @@ class Staffetta_Event_Builder
     return $event;
   }
 
-  // ── WooCommerce ──────────────────────────────────────────────────────────
+  // --- WooCommerce ---
 
   public static function woo_purchase(WC_Order $order, array $ctx): array
   {
@@ -103,7 +103,7 @@ class Staffetta_Event_Builder
     return $event_id;
   }
 
-  // ── Tutor LMS ────────────────────────────────────────────────────────────
+  // --- Tutor LMS ---
 
   public static function tutor_event_id(int $order_id): string
   {
@@ -179,14 +179,14 @@ class Staffetta_Event_Builder
     return $code !== '' ? strtoupper($code) : 'EUR';
   }
 
-  // ── PageView ─────────────────────────────────────────────────────────────
+  // --- PageView ---
 
   public static function pageview(string $event_id, array $ctx): array
   {
     return self::base('PageView', $event_id, Staffetta_Identity::user_data([], $ctx), [], $ctx, home_url('/'));
   }
 
-  // ── Test ─────────────────────────────────────────────────────────────────
+  // --- Test ---
 
   public static function test(array $ctx): array
   {

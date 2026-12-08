@@ -106,7 +106,7 @@ class Staffetta_Events
     return (bool) $found;
   }
 
-  // ── Letture per l'admin ──────────────────────────────────────────────────
+  // --- Letture per l'admin ---
 
   private static function where(array $f): array
   {

@@ -16,7 +16,7 @@ class Staffetta_Identity
 {
   const ATTR_COOKIE = 'stf_attr';
 
-  // ── Contesto della richiesta ─────────────────────────────────────────────
+  // --- Contesto della richiesta ---
 
   public static function capture(): array
   {
@@ -209,7 +209,7 @@ class Staffetta_Identity
     return preg_match('/^fb\.\d\.\d+\.[A-Za-z0-9_.\-]{1,500}$/', $value) ? $value : '';
   }
 
-  // ── user_data per Meta ───────────────────────────────────────────────────
+  // --- user_data per Meta ---
 
   /**
    * @param array $pii email, phone, first_name, last_name, city, state, zip, country, external_id
