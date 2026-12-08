@@ -87,7 +87,7 @@ class Staffetta_Identity
 
   public static function fbp(): string
   {
-    return isset($_COOKIE['_fbp']) ? sanitize_text_field(wp_unslash($_COOKIE['_fbp'])) : '';
+    return isset($_COOKIE['_fbp']) ? self::meta_cookie((string) wp_unslash($_COOKIE['_fbp'])) : '';
   }
 
   /**
@@ -97,8 +97,9 @@ class Staffetta_Identity
    */
   public static function fbc(): string
   {
-    if (! empty($_COOKIE['_fbc'])) {
-      return sanitize_text_field(wp_unslash($_COOKIE['_fbc']));
+    $cookie = isset($_COOKIE['_fbc']) ? self::meta_cookie((string) wp_unslash($_COOKIE['_fbc'])) : '';
+    if ($cookie !== '') {
+      return $cookie;
     }
     $attr = self::attribution();
     if (! empty($attr['fbclid'])) {
@@ -110,11 +111,13 @@ class Staffetta_Identity
 
   /**
    * Campagna d'origine: cookie scritto da staffetta.js all'arrivo sul sito
-   * (funziona anche con la cache di pagina) o, in mancanza, l'URL corrente.
+   * (funziona anche con la cache di pagina) o, se presenti, gli utm e i click
+   * id nell'indirizzo (di default quello della richiesta corrente).
    */
-  public static function attribution(): array
+  public static function attribution(?array $query = null): array
   {
-    $attr = [];
+    $query = $query ?? $_GET; // phpcs:ignore WordPress.Security.NonceVerification
+    $attr  = [];
     if (! empty($_COOKIE[self::ATTR_COOKIE])) {
       $decoded = json_decode(wp_unslash((string) $_COOKIE[self::ATTR_COOKIE]), true);
       if (is_array($decoded)) {
@@ -124,16 +127,24 @@ class Staffetta_Identity
 
     $from_url = [];
     foreach (['source', 'medium', 'campaign', 'content', 'term', 'id'] as $k) {
-      if (! empty($_GET['utm_' . $k])) {
-        $from_url[$k] = wp_unslash($_GET['utm_' . $k]);
+      if (! empty($query['utm_' . $k]) && is_string($query['utm_' . $k])) {
+        $from_url[$k] = wp_unslash($query['utm_' . $k]);
       }
     }
-    if (! empty($_GET['fbclid'])) {
-      $from_url['fbclid'] = wp_unslash($_GET['fbclid']);
-      $from_url['ts']     = time();
+    foreach (['fbclid', 'gclid'] as $k) {
+      if (! empty($query[$k]) && is_string($query[$k])) {
+        $from_url[$k] = wp_unslash($query[$k]);
+        $from_url['ts'] = time();
+      }
+    }
+    foreach (['gbraid', 'wbraid'] as $k) {
+      if (! empty($query[$k]) && is_string($query[$k]) && empty($from_url['gclid'])) {
+        $from_url['gclid'] = wp_unslash($query[$k]);
+      }
     }
     if ($from_url) {
-      $attr = $from_url;
+      // Stessa visita: si tengono referrer e pagina d'arrivo già noti.
+      $attr = array_merge(array_intersect_key($attr, ['ref' => 1, 'lp' => 1]), $from_url);
     }
 
     $clean = [];
@@ -142,13 +153,60 @@ class Staffetta_Identity
         $clean[$k] = mb_substr(sanitize_text_field((string) $attr[$k]), 0, 150);
       }
     }
-    if (! empty($attr['fbclid']) && is_scalar($attr['fbclid'])) {
-      $clean['fbclid'] = preg_replace('/[^A-Za-z0-9_\-]/', '', (string) $attr['fbclid']);
+    foreach (['fbclid', 'gclid'] as $k) {
+      if (! empty($attr[$k]) && is_scalar($attr[$k])) {
+        $clean[$k] = substr((string) preg_replace('/[^A-Za-z0-9_\-]/', '', (string) $attr[$k]), 0, 500);
+      }
     }
     if (! empty($attr['ts'])) {
       $clean['ts'] = (int) $attr['ts'];
     }
     return $clean;
+  }
+
+  /**
+   * Contesto per le chiamate fatte in background dalla pagina (PageView e form):
+   * l'indirizzo è quello della pagina, non di admin-ajax, e i cookie Meta
+   * possono arrivare nei campi staf_fbp / staf_fbc.
+   */
+  public static function capture_page(string $url, array $fields = []): array
+  {
+    $query = [];
+    parse_str((string) wp_parse_url($url, PHP_URL_QUERY), $query);
+
+    $ctx         = self::capture();
+    $ctx['url']  = $url;
+    $ctx['attr'] = self::attribution($query);
+
+    foreach (['fbp', 'fbc'] as $k) {
+      $v = self::meta_cookie((string) ($fields['staf_' . $k] ?? ''));
+      if ($v !== '') {
+        $ctx[$k] = $v;
+      }
+    }
+    if (empty($ctx['fbc']) && ! empty($ctx['attr']['fbclid'])) {
+      $ts         = ! empty($ctx['attr']['ts']) ? (int) $ctx['attr']['ts'] : time();
+      $ctx['fbc'] = 'fb.1.' . ($ts * 1000) . '.' . $ctx['attr']['fbclid'];
+    }
+    return $ctx;
+  }
+
+  /** event_id generato dal browser: lettere, cifre e trattini. */
+  public static function event_id(string $value): string
+  {
+    return preg_match('/^[A-Za-z0-9-]{8,64}$/', $value) ? $value : '';
+  }
+
+  /** Campo di testo inviato in POST (form o sendBeacon). */
+  public static function post(string $key): string
+  {
+    return isset($_POST[$key]) && is_string($_POST[$key]) ? (string) wp_unslash($_POST[$key]) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+  }
+
+  /** Valore valido di _fbp o _fbc (fb.1.<ora>.<valore>), altrimenti stringa vuota. */
+  public static function meta_cookie(string $value): string
+  {
+    return preg_match('/^fb\.\d\.\d+\.[A-Za-z0-9_.\-]{1,500}$/', $value) ? $value : '';
   }
 
   // ── user_data per Meta ───────────────────────────────────────────────────

@@ -25,12 +25,13 @@ class Staffetta_Dispatcher
    * Registra un evento server e ne accoda l'invio.
    *
    * @param array  $event  Evento Meta già costruito.
-   * @param string $source woocommerce | tutor | test
+   * @param string $source woocommerce | tutor | elementor | pageview | test
    * @param array  $ctx    Contesto del visitatore (campagna, consenso).
    * @param string $ref    Riferimento leggibile (es. "Ordine #123").
+   * @param bool   $async  false = invia subito (la risposta al visitatore è già partita).
    * @return int ID della riga nel registro (0 se non registrato).
    */
-  public static function track(array $event, string $source, array $ctx, string $ref = ''): int
+  public static function track(array $event, string $source, array $ctx, string $ref = '', bool $async = true): int
   {
     $settings = Staffetta_Plugin::instance()->settings;
     if (! $settings->get('enabled')) {
@@ -46,7 +47,7 @@ class Staffetta_Dispatcher
       return $id;
     }
 
-    if (function_exists('as_enqueue_async_action')) {
+    if ($async && function_exists('as_enqueue_async_action')) {
       as_enqueue_async_action(self::HOOK, [$id], self::GROUP);
     } else {
       self::send($id);
@@ -78,11 +79,23 @@ class Staffetta_Dispatcher
       'utm_term'     => $attr['term'] ?? '',
       'utm_id'       => $attr['id'] ?? '',
       'has_fbclid'   => (! empty($attr['fbclid']) || ! empty($ctx['fbc'])) ? 1 : 0,
+      'has_gclid'    => ! empty($attr['gclid']) ? 1 : 0,
       'referrer'     => $attr['ref'] ?? '',
       'landing'      => $attr['lp'] ?? '',
+      'page'         => self::path((string) ($event['event_source_url'] ?? '')),
       'match_keys'   => implode(',', array_keys($event['user_data'] ?? [])),
       'payload'      => wp_json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
     ];
+  }
+
+  /** Percorso della pagina, senza dominio né query string. */
+  public static function path(string $url): string
+  {
+    if ($url === '') {
+      return '';
+    }
+    $path = (string) wp_parse_url($url, PHP_URL_PATH);
+    return mb_substr($path !== '' ? $path : '/', 0, 255);
   }
 
   /**
@@ -119,6 +132,8 @@ class Staffetta_Dispatcher
     $test_code = (string) $settings->get('test_event_code');
     if ($test_code !== '') {
       $body['test_event_code'] = $test_code;
+      Staffetta_Events::update($id, ['is_test' => 1]);
+      $row->is_test = 1;
     }
 
     $body = apply_filters('staffetta_meta_payload', $body, $event);
@@ -128,14 +143,17 @@ class Staffetta_Dispatcher
     $url      = sprintf('https://graph.facebook.com/%s/%s/events', rawurlencode($version), rawurlencode($pixel_id));
     $attempts = (int) $row->attempts + 1;
 
+    $start    = microtime(true);
     $response = wp_remote_post($url, [
       'timeout' => 10,
       'headers' => ['Content-Type' => 'application/json'],
       'body'    => wp_json_encode(array_merge($body, ['access_token' => $token])),
     ]);
+    $ms = (int) round((microtime(true) - $start) * 1000);
+    Staffetta_Events::update($id, ['duration_ms' => $ms]);
 
     if (is_wp_error($response)) {
-      self::fail($id, $attempts, 0, 'Connessione non riuscita: ' . $response->get_error_message(), '', true);
+      self::fail($row, $attempts, 0, 'Connessione non riuscita: ' . self::mask($response->get_error_message(), $token), '', true);
       return;
     }
 
@@ -144,7 +162,7 @@ class Staffetta_Dispatcher
     $resp = is_array($resp) ? $resp : [];
 
     if ($code >= 200 && $code < 300) {
-      Staffetta_Events::update($id, [
+      $update = [
         'status'          => 'sent',
         'attempts'        => $attempts,
         'http_code'       => $code,
@@ -152,7 +170,13 @@ class Staffetta_Dispatcher
         'fbtrace_id'      => (string) ($resp['fbtrace_id'] ?? ''),
         'error_message'   => ! empty($resp['messages']) ? wp_json_encode($resp['messages']) : null,
         'sent_at'         => gmdate('Y-m-d H:i:s'),
-      ]);
+      ];
+      // I PageView sono tanti: arrivati a Meta, il payload (IP, browser) non serve più.
+      if ($row->event_name === 'PageView') {
+        $update['payload'] = null;
+      }
+      Staffetta_Events::update($id, $update);
+      Staffetta_Stats::bump($row, true);
       return;
     }
 
@@ -166,12 +190,19 @@ class Staffetta_Dispatcher
     }
 
     $retryable = $code >= 500 || $code === 429 || ! empty($err['is_transient']);
-    self::fail($id, $attempts, $code, $message, (string) ($err['fbtrace_id'] ?? ($resp['fbtrace_id'] ?? '')), $retryable);
+    self::fail($row, $attempts, $code, self::mask($message, $token), (string) ($err['fbtrace_id'] ?? ($resp['fbtrace_id'] ?? '')), $retryable);
   }
 
-  private static function fail(int $id, int $attempts, int $code, string $message, string $trace, bool $retryable): void
+  /** Meta a volte ripete il token nel messaggio d'errore quando è malformato. */
+  private static function mask(string $message, string $token): string
   {
-    $can_retry = $retryable && $attempts < self::MAX_ATTEMPTS && function_exists('as_schedule_single_action');
+    return $token !== '' ? str_replace($token, '***', $message) : $message;
+  }
+
+  private static function fail(object $row, int $attempts, int $code, string $message, string $trace, bool $retryable): void
+  {
+    $id        = (int) $row->id;
+    $can_retry = $retryable && $attempts < self::MAX_ATTEMPTS && function_exists('as_schedule_single_action') && $row->event_name !== 'PageView';
 
     Staffetta_Events::update($id, [
       'status'        => $can_retry ? 'retrying' : 'error',
@@ -180,6 +211,10 @@ class Staffetta_Dispatcher
       'fbtrace_id'    => $trace,
       'error_message' => $message,
     ]);
+
+    if (! $can_retry) {
+      Staffetta_Stats::bump($row, false);
+    }
 
     if ($can_retry) {
       $delay = $attempts === 1 ? 5 * MINUTE_IN_SECONDS : 30 * MINUTE_IN_SECONDS;

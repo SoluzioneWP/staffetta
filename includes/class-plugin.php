@@ -39,6 +39,11 @@ class Staffetta_Plugin
     if (Staffetta_Tutor_Collector::available()) {
       (new Staffetta_Tutor_Collector($this->settings))->hooks();
     }
+    if (Staffetta_Elementor_Collector::available()) {
+      (new Staffetta_Elementor_Collector($this->settings))->hooks();
+    }
+    (new Staffetta_Pageview_Collector($this->settings))->hooks();
+    Staffetta_Importer::hooks();
 
     add_action(Staffetta_Installer::CRON_HOOK, [$this, 'cleanup']);
 
@@ -49,6 +54,9 @@ class Staffetta_Plugin
 
   public function cleanup(): void
   {
-    Staffetta_Events::purge((int) $this->settings->get('retention_days'));
+    $days = (int) $this->settings->get('retention_days');
+    Staffetta_Events::purge($days);
+    Staffetta_Events::cap_pageviews();
+    Staffetta_Stats::purge($days);
   }
 }

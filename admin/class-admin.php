@@ -37,6 +37,8 @@ class Staffetta_Admin
     add_menu_page(__('Staffetta', 'staffetta'), __('Staffetta', 'staffetta'), self::CAP, self::SLUG, [$this, 'page_dashboard'], $icon, 58);
     add_submenu_page(self::SLUG, __('Dashboard', 'staffetta'), __('Dashboard', 'staffetta'), self::CAP, self::SLUG, [$this, 'page_dashboard']);
     add_submenu_page(self::SLUG, __('Registro eventi', 'staffetta'), __('Registro eventi', 'staffetta'), self::CAP, self::SLUG . '-events', [$this, 'page_events']);
+    add_submenu_page(self::SLUG, __('Pagine', 'staffetta'), __('Pagine', 'staffetta'), self::CAP, self::SLUG . '-pages', [$this, 'page_pages']);
+    add_submenu_page(self::SLUG, __('Provenienza', 'staffetta'), __('Provenienza', 'staffetta'), self::CAP, self::SLUG . '-sources', [$this, 'page_sources']);
     add_submenu_page(self::SLUG, __('Impostazioni', 'staffetta'), __('Impostazioni', 'staffetta'), self::CAP, self::SLUG . '-settings', [$this, 'page_settings']);
   }
 
@@ -93,6 +95,26 @@ class Staffetta_Admin
     $this->render('events', compact('filters', 'paged', 'result'));
   }
 
+  public function page_pages(): void
+  {
+    if (! current_user_can(self::CAP)) {
+      return;
+    }
+    $days = $this->period(7);
+    $data = Staffetta_Stats::pages($days);
+    $this->render('pages', compact('days', 'data'));
+  }
+
+  public function page_sources(): void
+  {
+    if (! current_user_can(self::CAP)) {
+      return;
+    }
+    $days = $this->period(7);
+    $data = Staffetta_Stats::utm($days);
+    $this->render('sources', compact('days', 'data'));
+  }
+
   public function page_settings(): void
   {
     if (! current_user_can(self::CAP)) {
@@ -112,10 +134,10 @@ class Staffetta_Admin
     echo '</div>';
   }
 
-  private function period(): int
+  private function period(int $default = 30): int
   {
-    $days = (int) ($_GET['days'] ?? 30);
-    return in_array($days, [1, 7, 30, 90, 365], true) ? $days : 30;
+    $days = (int) ($_GET['days'] ?? $default);
+    return in_array($days, [1, 7, 30, 90, 365], true) ? $days : $default;
   }
 
   // ── Azioni ───────────────────────────────────────────────────────────────
@@ -152,6 +174,8 @@ class Staffetta_Admin
     $this->guard('staffetta_purge');
     global $wpdb;
     $wpdb->query('TRUNCATE TABLE ' . Staffetta_Events::table()); // phpcs:ignore
+    $wpdb->query('TRUNCATE TABLE ' . Staffetta_Stats::pages_table()); // phpcs:ignore
+    $wpdb->query('TRUNCATE TABLE ' . Staffetta_Stats::utm_table()); // phpcs:ignore
     $this->back('settings', ['stf_notice' => 'purged']);
   }
 
@@ -230,5 +254,34 @@ class Staffetta_Admin
   {
     $slug = $page === 'dashboard' ? self::SLUG : self::SLUG . '-' . $page;
     return add_query_arg($args, admin_url('admin.php?page=' . $slug));
+  }
+
+  /** Selettore del periodo, uguale in tutte le pagine. */
+  public static function period_picker(string $page, int $days, array $periods = [1, 7, 30, 90]): void
+  {
+    $labels = [1 => __('Oggi', 'staffetta'), 7 => __('7 giorni', 'staffetta'), 30 => __('30 giorni', 'staffetta'), 90 => __('90 giorni', 'staffetta'), 365 => __('12 mesi', 'staffetta')];
+    echo '<div class="stf-segmented" role="group" aria-label="' . esc_attr__('Periodo', 'staffetta') . '">';
+    foreach ($periods as $d) {
+      printf(
+        '<a class="%s" href="%s">%s</a>',
+        $d === $days ? 'is-active' : '',
+        esc_url(self::url($page, ['days' => $d])),
+        esc_html($labels[$d])
+      );
+    }
+    echo '</div>';
+  }
+
+  /** Numero riusciti con gli errori in rosso, per le tabelle dei contatori. */
+  public static function count_cell(?object $r): string
+  {
+    if (! $r) {
+      return '<span class="stf-muted">–</span>';
+    }
+    $out = esc_html(number_format_i18n((int) $r->ok));
+    if ((int) $r->errors) {
+      $out .= ' <span class="stf-error-text">(' . esc_html(sprintf(_n('%s errore', '%s errori', (int) $r->errors, 'staffetta'), number_format_i18n((int) $r->errors))) . ')</span>';
+    }
+    return $out;
   }
 }

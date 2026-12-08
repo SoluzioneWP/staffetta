@@ -23,8 +23,13 @@ class Staffetta_Events
   const SOURCES = [
     'woocommerce' => 'WooCommerce',
     'tutor'       => 'Tutor LMS',
+    'elementor'   => 'Form Elementor',
+    'pageview'    => 'Visite',
     'test'        => 'Test',
   ];
+
+  /** PageView da tenere nel registro: sono tanti, i contatori restano a parte. */
+  const PAGEVIEW_ROWS = 20000;
 
   const MATCH_KEYS = [
     'em'                => 'Email',
@@ -213,11 +218,12 @@ class Staffetta_Events
 
     $campaigns = $wpdb->get_results($wpdb->prepare(
       "SELECT utm_campaign, utm_source, utm_medium, MAX(has_fbclid) fbclid, COUNT(*) n,
+              SUM(event_name = 'Lead') leads,
               SUM(event_name = 'Purchase') purchases,
               SUM(CASE WHEN event_name = 'Purchase' THEN COALESCE(value,0) ELSE 0 END) revenue,
               MAX(currency) currency
-       FROM {$table} WHERE created_at >= %s AND channel = 'server'
-       GROUP BY utm_campaign, utm_source, utm_medium ORDER BY purchases DESC, n DESC LIMIT 15",
+       FROM {$table} WHERE created_at >= %s AND channel = 'server' AND event_name <> 'PageView'
+       GROUP BY utm_campaign, utm_source, utm_medium ORDER BY purchases DESC, leads DESC, n DESC LIMIT 15",
       $since
     ));
 
@@ -268,6 +274,23 @@ class Staffetta_Events
       'coverage_of' => count($keys_rows),
       'errors'      => $errors ?: [],
     ];
+  }
+
+  /**
+   * Tiene solo gli ultimi PageView: i Lead e gli acquisti non si toccano.
+   */
+  public static function cap_pageviews(): int
+  {
+    global $wpdb;
+    $table = self::table();
+    $limit = (int) $wpdb->get_var($wpdb->prepare(
+      "SELECT id FROM {$table} WHERE event_name = 'PageView' ORDER BY id DESC LIMIT 1 OFFSET %d",
+      self::PAGEVIEW_ROWS
+    ));
+    if (! $limit) {
+      return 0;
+    }
+    return (int) $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE event_name = 'PageView' AND id <= %d", $limit));
   }
 
   public static function purge(int $days): int

@@ -9,6 +9,8 @@ $stf_page    = sanitize_key($_GET['page'] ?? Staffetta_Admin::SLUG);
 $stf_tabs    = [
   'staffetta'          => __('Dashboard', 'staffetta'),
   'staffetta-events'   => __('Registro eventi', 'staffetta'),
+  'staffetta-pages'    => __('Pagine', 'staffetta'),
+  'staffetta-sources'  => __('Provenienza', 'staffetta'),
   'staffetta-settings' => __('Impostazioni', 'staffetta'),
 ];
 $stf_missing = $settings->get('pixel_id') === '' || $settings->get('access_token') === '';
@@ -56,6 +58,18 @@ $stf_notice  = sanitize_key($_GET['stf_notice'] ?? '');
 <?php if (isset($stf_notices[$stf_notice])) : ?>
   <div class="notice notice-<?php echo esc_attr($stf_notices[$stf_notice][0]); ?> is-dismissible"><p><?php echo esc_html($stf_notices[$stf_notice][1]); ?></p></div>
 <?php endif; ?>
+<?php
+$stf_import = Staffetta_Importer::state();
+if ($stf_import) :
+  $stf_rows = number_format_i18n((int) ($stf_import['rows'] ?? 0));
+  $stf_of   = number_format_i18n((int) ($stf_import['total'] ?? 0));
+  if (($stf_import['status'] ?? '') === 'running') : ?>
+  <div class="notice notice-info"><p><?php echo esc_html(sprintf(__('Importazione dei dati di Staffetta 0.9 in corso: %1$s invii su %2$s. Continua da sola a ogni pagina dell’amministrazione.', 'staffetta'), $stf_rows, $stf_of)); ?></p></div>
+  <?php elseif (! get_option('staffetta_import_09_seen')) :
+    update_option('staffetta_import_09_seen', 1, false); ?>
+  <div class="notice notice-success is-dismissible"><p><?php echo esc_html(sprintf(__('Dati di Staffetta 0.9 importati: impostazioni, %1$s invii nel registro, contatori per pagina e per provenienza. Le tabelle della 0.9 sono rimaste intatte come copia.', 'staffetta'), $stf_rows)); ?></p></div>
+  <?php endif;
+endif; ?>
 <?php if (! empty($_GET['settings-updated'])) : ?>
   <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Impostazioni salvate.', 'staffetta'); ?></p></div>
 <?php endif; ?>

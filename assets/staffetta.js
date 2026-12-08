@@ -1,11 +1,14 @@
 /**
- * Staffetta – attribuzione e consenso nel browser.
+ * Staffetta – attribuzione, consenso, PageView dal server e Lead dei form.
  *
- * - All'arrivo da una campagna salva utm_*, fbclid, referrer e pagina d'atterraggio
- *   nel cookie "stf_attr" (ultimo tocco), e scrive _fbc con l'ora del clic.
- * - Funziona anche con le pagine servite dalla cache.
- * - Con la WP Consent API attiva scrive i cookie e sblocca il Pixel solo dopo
- *   il consenso della categoria scelta.
+ * - All'arrivo da una campagna salva utm_*, fbclid, gclid, referrer e pagina
+ *   d'atterraggio nel cookie "stf_attr" (ultimo tocco) e scrive _fbc con l'ora
+ *   del clic. Crea _fbp se manca, così c'è già per gli eventi del server.
+ * - Manda al server il PageView con lo stesso event_id del Pixel (sendBeacon):
+ *   funziona anche con le pagine servite dalla cache.
+ * - Form di Elementor 4: aggiunge al form event_id, _fbp e _fbc e, se l'invio
+ *   riesce, manda il Lead al Pixel con lo stesso event_id del server.
+ * - Con la WP Consent API attiva fa tutto questo solo dopo il consenso.
  */
 (function () {
   'use strict';
@@ -13,7 +16,8 @@
   var cfg = window.StaffettaCfg || {};
   var category = cfg.category || 'marketing';
   var days = cfg.days || 90;
-  var done = false;
+  var granted = false;
+  var pvSent = false;
 
   function hasConsent() {
     if (!cfg.consentRequired) return true;
@@ -21,10 +25,12 @@
     return false;
   }
 
-  function setCookie(name, value, d) {
+  function setCookie(name, value, d, shared) {
     var expires = new Date(Date.now() + d * 864e5).toUTCString();
+    // _fbp e _fbc valgono per tutto il dominio, come li scrive il Pixel di Meta.
+    var domain = shared ? ';domain=.' + location.hostname.replace(/^www\./, '') : '';
     document.cookie = name + '=' + encodeURIComponent(value) + ';expires=' + expires +
-      ';path=/;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
+      ';path=/' + domain + ';SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
   }
 
   function getCookie(name) {
@@ -32,10 +38,12 @@
     return m ? decodeURIComponent(m[1]) : '';
   }
 
-  function capture() {
-    if (done) return;
-    done = true;
+  function newId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'stf-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12);
+  }
 
+  function capture() {
     var params = new URLSearchParams(location.search);
     var attr = {};
     var fromCampaign = false;
@@ -47,6 +55,17 @@
 
     var fbclid = params.get('fbclid');
     if (fbclid) { attr.fbclid = fbclid.slice(0, 500); fromCampaign = true; }
+    var gclid = params.get('gclid') || params.get('gbraid') || params.get('wbraid');
+    if (gclid) { attr.gclid = gclid.slice(0, 500); fromCampaign = true; }
+
+    // _fbc dal clic sull'annuncio, anche se il Pixel è bloccato; nuovo clic = nuovo _fbc.
+    if (fbclid && getCookie('_fbc').split('.').slice(3).join('.') !== fbclid) {
+      setCookie('_fbc', 'fb.1.' + Date.now() + '.' + fbclid, days, true);
+    }
+    // _fbp: se manca lo creiamo qui (il Pixel lo riusa).
+    if (!getCookie('_fbp')) {
+      setCookie('_fbp', 'fb.1.' + Date.now() + '.' + Math.floor(1e9 + Math.random() * 9e9), days, true);
+    }
 
     var refHost = '';
     try { refHost = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) { refHost = ''; }
@@ -59,18 +78,29 @@
     attr.lp = location.pathname.slice(0, 150);
     attr.ts = Math.floor(Date.now() / 1000);
 
-    setCookie('stf_attr', JSON.stringify(attr), days);
+    setCookie('stf_attr', JSON.stringify(attr), days, false);
+  }
 
-    if (fbclid && !getCookie('_fbc')) {
-      setCookie('_fbc', 'fb.1.' + Date.now() + '.' + fbclid, days);
-    }
+  function sendPageView() {
+    if (pvSent || !cfg.ajax || !window.StaffettaPV || !navigator.sendBeacon) return;
+    pvSent = true;
+    var data = new FormData();
+    data.append('action', 'staf_pageview');
+    data.append('staf_event_id', window.StaffettaPV);
+    data.append('staf_fbp', getCookie('_fbp'));
+    data.append('staf_fbc', getCookie('_fbc'));
+    data.append('referrer', location.href);
+    navigator.sendBeacon(cfg.ajax, data);
   }
 
   function grant() {
+    if (granted) return;
+    granted = true;
     capture();
     if (cfg.pixel && cfg.consentRequired && typeof window.fbq === 'function') {
       window.fbq('consent', 'grant');
     }
+    sendPageView();
   }
 
   if (hasConsent()) {
@@ -80,5 +110,27 @@
   document.addEventListener('wp_listen_for_consent_change', function (e) {
     var changed = (e && e.detail) || {};
     if (changed[category] === 'allow') grant();
+  });
+
+  // ── Form di Elementor 4 ───────────────────────────────────────────────────
+  if (!cfg.forms) return;
+
+  var ids = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  document.addEventListener('elementor/atomic-form/before-submit', function (e) {
+    if (!ids || !e.detail || typeof e.detail.addFields !== 'function') return;
+    var id = newId();
+    ids.set(e.target, id);
+    e.detail.addFields({ staf_event_id: id, staf_fbp: getCookie('_fbp'), staf_fbc: getCookie('_fbc') });
+  });
+
+  document.addEventListener('elementor/atomic-form/submit-success', function (e) {
+    if (!ids) return;
+    var id = ids.get(e.target);
+    ids.delete(e.target);
+    if (!id || (e.detail && e.detail.agentInvoked)) return;
+    if (cfg.pixel && typeof window.fbq === 'function') {
+      window.fbq('track', 'Lead', {}, { eventID: id });
+    }
   });
 })();

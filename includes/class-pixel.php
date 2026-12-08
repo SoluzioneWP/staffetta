@@ -18,6 +18,8 @@ class Staffetta_Pixel
     add_action('wp_head', [self::class, 'print_base'], 1);
     add_action('wp_footer', [self::class, 'print_queue'], 20);
     add_action('wp_enqueue_scripts', [self::class, 'enqueue']);
+    // Autoptimize non deve accorpare né ritardare gli script di Staffetta.
+    add_filter('autoptimize_filter_js_exclude', static fn($list) => trim((string) $list . ', staffetta.js, StaffettaCfg', ', '));
   }
 
   private static function settings(): Staffetta_Settings
@@ -31,38 +33,62 @@ class Staffetta_Pixel
     return $s->get('enabled') && $s->get('pixel_browser') && $s->get('pixel_id') !== '';
   }
 
+  /** Niente Pixel nell'admin, nelle anteprime e nell'editor di Elementor. */
+  private static function skip_request(): bool
+  {
+    return is_admin() || is_preview() || isset($_GET['elementor-preview']); // phpcs:ignore WordPress.Security.NonceVerification
+  }
+
+  /** PageView anche dal server (sendBeacon con lo stesso event_id del Pixel). */
+  private static function server_pageview(): bool
+  {
+    $s = self::settings();
+    return self::active() && $s->get('src_pageview') && $s->get('access_token') !== '';
+  }
+
   public static function enqueue(): void
   {
     if (! self::settings()->get('enabled')) {
       return;
     }
     wp_enqueue_script('staffetta', STAFFETTA_URL . 'assets/staffetta.js', [], STAFFETTA_VERSION, true);
+    $s = self::settings();
     wp_add_inline_script('staffetta', 'window.StaffettaCfg = ' . wp_json_encode([
       'consentRequired' => Staffetta_Consent::required(),
       'category'        => Staffetta_Consent::category(),
       'days'            => 90,
-      'pixel'           => self::active(),
+      'pixel'           => self::active() && ! self::skip_request(),
+      'ajax'            => self::server_pageview() && ! self::skip_request() ? admin_url('admin-ajax.php') : '',
+      'forms'           => (bool) $s->get('src_elementor'),
     ]) . ';', 'before');
   }
 
+  /**
+   * Codice base nel <head>. Il PageView ha un event_id che staffetta.js manda
+   * anche al server, così Meta tiene un solo PageView. Gli eventi automatici del
+   * Pixel sono spenti: partono solo quelli di Staffetta. "noptimize" impedisce
+   * ad Autoptimize di accorpare o ritardare lo script.
+   */
   public static function print_base(): void
   {
-    if (! self::active() || is_admin()) {
+    if (! self::active() || self::skip_request()) {
       return;
     }
     $pixel_id = (string) self::settings()->get('pixel_id');
     $matching = self::settings()->get('pixel_advanced') ? self::advanced_matching() : [];
     ?>
-<!-- Staffetta: Meta Pixel -->
-<script>
+<!-- Staffetta: Meta Pixel --><!--noptimize-->
+<script data-noptimize="1">
 !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
 <?php if (Staffetta_Consent::required()) : ?>
 fbq('consent','revoke');
 <?php endif; ?>
+fbq('set','autoConfig',false,<?php echo wp_json_encode($pixel_id); ?>);
 fbq('init',<?php echo wp_json_encode($pixel_id); ?><?php echo $matching ? ',' . wp_json_encode($matching) : ''; ?>);
-fbq('track','PageView');
+window.StaffettaPV=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'stf-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);
+fbq('track','PageView',{},{eventID:window.StaffettaPV});
 </script>
-<!-- /Staffetta -->
+<!--/noptimize--><!-- /Staffetta -->
     <?php
   }
 
@@ -119,7 +145,7 @@ fbq('track','PageView');
 
   public static function print_queue(): void
   {
-    if (! self::active() || is_admin()) {
+    if (! self::active() || self::skip_request()) {
       return;
     }
 

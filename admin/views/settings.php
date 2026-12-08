@@ -28,6 +28,12 @@ $checks = [
     'no'    => __('Non attivo.', 'staffetta'),
   ],
   [
+    'ok'    => Staffetta_Elementor_Collector::available(),
+    'label' => 'Elementor Pro',
+    'yes'   => __('Rilevato: Lead dai form di Elementor 4.', 'staffetta'),
+    'no'    => __('Non attivo.', 'staffetta'),
+  ],
+  [
     'ok'    => Staffetta_Consent::api_active(),
     'label' => 'WP Consent API',
     'yes'   => __('Attiva: Staffetta rispetta il consenso del visitatore.', 'staffetta'),
@@ -110,6 +116,10 @@ $checks = [
         <span><strong>Tutor LMS</strong> — <?php esc_html_e('Purchase quando l’ordine è pagato (Paddle, Stripe, PayPal…)', 'staffetta'); ?></span></label>
       <label class="stf-switch"><input type="checkbox" name="<?php echo $name('tutor_free_enroll'); ?>" value="1" <?php checked($s['tutor_free_enroll'], 1); ?>>
         <span><strong><?php esc_html_e('Iscrizioni gratuite Tutor', 'staffetta'); ?></strong> — <?php esc_html_e('CompleteRegistration quando qualcuno si iscrive a un corso gratuito', 'staffetta'); ?></span></label>
+      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('src_elementor'); ?>" value="1" <?php checked($s['src_elementor'], 1); ?>>
+        <span><strong><?php esc_html_e('Form di Elementor', 'staffetta'); ?></strong> — <?php esc_html_e('Lead quando un form di Elementor 4 viene inviato con successo, dal server e dal Pixel', 'staffetta'); ?></span></label>
+      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('src_pageview'); ?>" value="1" <?php checked($s['src_pageview'], 1); ?>>
+        <span><strong><?php esc_html_e('PageView dal server', 'staffetta'); ?></strong> — <?php esc_html_e('ogni visita parte anche dal server, con lo stesso event_id del Pixel (serve il Pixel attivo)', 'staffetta'); ?></span></label>
     </section>
 
     <section class="stf-card">

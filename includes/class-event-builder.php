@@ -27,6 +27,10 @@ class Staffetta_Event_Builder
       'custom_data'   => array_filter($custom_data, static fn($v) => $v !== '' && $v !== null && $v !== []),
     ];
 
+    if (! $event['custom_data']) {
+      unset($event['custom_data']); // Meta vuole un oggetto, non una lista vuota
+    }
+
     $url = ! empty($ctx['url']) ? $ctx['url'] : $fallback_url;
     if ($url !== '') {
       $event['event_source_url'] = $url;
@@ -173,6 +177,13 @@ class Staffetta_Event_Builder
   {
     $code = function_exists('tutor_utils') ? (string) tutor_utils()->get_option('currency_code', '') : '';
     return $code !== '' ? strtoupper($code) : 'EUR';
+  }
+
+  // ── PageView ─────────────────────────────────────────────────────────────
+
+  public static function pageview(string $event_id, array $ctx): array
+  {
+    return self::base('PageView', $event_id, Staffetta_Identity::user_data([], $ctx), [], $ctx, home_url('/'));
   }
 
   // ── Test ─────────────────────────────────────────────────────────────────

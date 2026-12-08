@@ -32,7 +32,7 @@ $periods = [1 => __('24 ore', 'staffetta'), 7 => __('7 giorni', 'staffetta'), 30
 <?php if ($total === 0) : ?>
   <div class="stf-card stf-empty">
     <h2><?php esc_html_e('Ancora nessun evento in questo periodo', 'staffetta'); ?></h2>
-    <p><?php esc_html_e('Gli eventi compaiono qui appena arriva un acquisto o un’iscrizione. Per provare il collegamento con Meta usa “Invia evento di test” nelle impostazioni.', 'staffetta'); ?></p>
+    <p><?php esc_html_e('Gli eventi compaiono qui appena arriva una visita, un contatto da un form, un acquisto o un’iscrizione. Per provare il collegamento con Meta usa “Invia evento di test” nelle impostazioni.', 'staffetta'); ?></p>
     <a class="button button-primary" href="<?php echo esc_url(Staffetta_Admin::url('settings')); ?>#stf-test"><?php esc_html_e('Vai al test', 'staffetta'); ?></a>
   </div>
 <?php else : ?>
@@ -164,13 +164,14 @@ for ($i = $span - 1; $i >= 0; $i--) {
 
 <section class="stf-card">
   <h2><?php esc_html_e('Campagne che hanno generato gli eventi', 'staffetta'); ?></h2>
-  <p class="stf-hint"><?php esc_html_e('Ultimo tocco: la campagna (utm) o il clic su un annuncio Meta (fbclid) con cui il cliente è arrivato sul sito prima della conversione.', 'staffetta'); ?></p>
+  <p class="stf-hint"><?php esc_html_e('Ultimo tocco: la campagna (utm) o il clic su un annuncio Meta (fbclid) con cui il cliente è arrivato sul sito prima della conversione. Le visite (PageView) sono escluse: le trovi in Provenienza.', 'staffetta'); ?></p>
   <table class="stf-table">
     <thead>
       <tr>
         <th><?php esc_html_e('Campagna', 'staffetta'); ?></th>
         <th><?php esc_html_e('Sorgente / mezzo', 'staffetta'); ?></th>
         <th class="num"><?php esc_html_e('Eventi', 'staffetta'); ?></th>
+        <th class="num"><?php esc_html_e('Lead', 'staffetta'); ?></th>
         <th class="num"><?php esc_html_e('Acquisti', 'staffetta'); ?></th>
         <th class="num"><?php esc_html_e('Valore', 'staffetta'); ?></th>
       </tr>
@@ -184,6 +185,7 @@ for ($i = $span - 1; $i >= 0; $i--) {
             <?php if ((int) $c->fbclid) : ?><span class="stf-tag">fbclid</span><?php endif; ?></td>
           <td><?php echo esc_html(trim($c->utm_source . ($c->utm_medium !== '' ? ' / ' . $c->utm_medium : '')) ?: '—'); ?></td>
           <td class="num"><?php echo esc_html(number_format_i18n((int) $c->n)); ?></td>
+          <td class="num"><?php echo esc_html(number_format_i18n((int) $c->leads)); ?></td>
           <td class="num"><?php echo esc_html(number_format_i18n((int) $c->purchases)); ?></td>
           <td class="num"><?php echo esc_html(Staffetta_Admin::money($c->revenue, (string) $c->currency)); ?></td>
         </tr>

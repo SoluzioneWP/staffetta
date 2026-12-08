@@ -11,7 +11,7 @@ class Staffetta_Settings
 {
   const OPTION     = 'staffetta_settings';
   const OLD_OPTION = 'swp_st_settings';
-  const API_VERSION = 'v26.0';
+  const API_VERSION = 'v27.0';
 
   private ?array $cache = null;
 
@@ -31,6 +31,8 @@ class Staffetta_Settings
       'src_woocommerce'   => 1,
       'src_tutor'         => 1,
       'tutor_free_enroll' => 1,
+      'src_elementor'     => 1,
+      'src_pageview'      => 1,
       'retention_days'    => 90,
     ];
   }
@@ -65,7 +67,7 @@ class Staffetta_Settings
     $old   = $this->all();
     $out   = $old;
 
-    foreach (['enabled', 'dry_run', 'pixel_browser', 'pixel_advanced', 'src_woocommerce', 'src_tutor', 'tutor_free_enroll'] as $flag) {
+    foreach (['enabled', 'dry_run', 'pixel_browser', 'pixel_advanced', 'src_woocommerce', 'src_tutor', 'tutor_free_enroll', 'src_elementor', 'src_pageview'] as $flag) {
       $out[$flag] = empty($input[$flag]) ? 0 : 1;
     }
 

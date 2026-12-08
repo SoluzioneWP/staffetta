@@ -5,11 +5,12 @@ if (! defined('ABSPATH')) {
 }
 
 /**
- * Tabella eventi, migrazione da SWP Server Track e pulizia periodica.
+ * Tabelle (registro eventi e contatori giornalieri), migrazioni dalle versioni
+ * precedenti (SWP Server Track e Staffetta 0.9) e pulizia periodica.
  */
 class Staffetta_Installer
 {
-  const DB_VERSION        = '1';
+  const DB_VERSION        = '2';
   const DB_VERSION_OPTION = 'staffetta_db_version';
   const CRON_HOOK         = 'staffetta_daily_cleanup';
 
@@ -35,6 +36,8 @@ class Staffetta_Installer
       return;
     }
     self::create_table();
+    Staffetta_Stats::create_tables();
+    Staffetta_Importer::prepare(); // prima: se c'è la 0.9, le sue impostazioni sono le più recenti
     self::migrate_settings();
     update_option(self::DB_VERSION_OPTION, self::DB_VERSION, false);
     if (! wp_next_scheduled(self::CRON_HOOK)) {
@@ -77,12 +80,18 @@ class Staffetta_Installer
   referrer varchar(191) NOT NULL DEFAULT '',
   landing varchar(255) NOT NULL DEFAULT '',
   match_keys varchar(191) NOT NULL DEFAULT '',
+  page varchar(255) NOT NULL DEFAULT '',
+  has_gclid tinyint(1) NOT NULL DEFAULT 0,
+  is_test tinyint(1) NOT NULL DEFAULT 0,
+  duration_ms int(10) unsigned NULL DEFAULT NULL,
+  legacy_id bigint(20) unsigned NULL DEFAULT NULL,
   payload longtext NULL,
   PRIMARY KEY  (id),
   KEY created_at (created_at),
   KEY event_lookup (event_id, channel),
   KEY status (status),
-  KEY utm_campaign (utm_campaign)
+  KEY utm_campaign (utm_campaign),
+  KEY event_name (event_name, created_at)
 ) {$charset};";
 
     dbDelta($sql);
