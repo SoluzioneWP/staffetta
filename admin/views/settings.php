@@ -4,93 +4,193 @@ if (! defined('ABSPATH')) {
   exit;
 }
 
-/** @var SWP_ST_Settings $settings */
-/** @var SWP_ST_Logger $logger */
-$s      = $settings->all();
-$option = SWP_ST_Settings::OPTION;
-?>
-<div class="wrap">
-  <h1><?php esc_html_e('SWP Server Track', 'swp-server-track'); ?></h1>
-  <p><?php esc_html_e('Invio server-side degli eventi a Meta Conversions API. Modulo iniziale: Purchase da WooCommerce.', 'swp-server-track'); ?></p>
+/** @var array $s */
+$opt  = Staffetta_Settings::OPTION;
+$name = static fn(string $k) => esc_attr($opt . '[' . $k . ']');
 
-  <form method="post" action="options.php">
-    <?php settings_fields(SWP_ST_Settings::PAGE); ?>
-    <table class="form-table" role="presentation">
-      <tr>
-        <th scope="row"><?php esc_html_e('Attivo', 'swp-server-track'); ?></th>
-        <td>
-          <label>
-            <input type="checkbox" name="<?php echo esc_attr($option); ?>[enabled]" value="1" <?php checked($s['enabled'], 1); ?>>
-            <?php esc_html_e("Abilita l'invio degli eventi", 'swp-server-track'); ?>
-          </label>
-        </td>
-      </tr>
-      <tr>
-        <th scope="row"><?php esc_html_e('Dry-run', 'swp-server-track'); ?></th>
-        <td>
-          <label>
-            <input type="checkbox" name="<?php echo esc_attr($option); ?>[dry_run]" value="1" <?php checked($s['dry_run'], 1); ?>>
-            <?php esc_html_e('Non inviare a Meta: registra solo il payload (per test senza credenziali)', 'swp-server-track'); ?>
-          </label>
-        </td>
-      </tr>
-      <tr>
-        <th scope="row"><label for="swp_st_pixel_id"><?php esc_html_e('Meta Pixel ID', 'swp-server-track'); ?></label></th>
-        <td><input type="text" id="swp_st_pixel_id" class="regular-text" name="<?php echo esc_attr($option); ?>[pixel_id]" value="<?php echo esc_attr($s['pixel_id']); ?>"></td>
-      </tr>
-      <tr>
-        <th scope="row"><label for="swp_st_token"><?php esc_html_e('CAPI Access Token', 'swp-server-track'); ?></label></th>
-        <td>
-          <input type="password" id="swp_st_token" class="regular-text" name="<?php echo esc_attr($option); ?>[access_token]" value="<?php echo esc_attr($s['access_token']); ?>" autocomplete="off">
-          <p class="description"><?php esc_html_e('Salvato in chiaro in questa fase MVP — cifratura prevista in hardening (M2).', 'swp-server-track'); ?></p>
-        </td>
-      </tr>
-      <tr>
-        <th scope="row"><label for="swp_st_test_code"><?php esc_html_e('Test Event Code', 'swp-server-track'); ?></label></th>
-        <td>
-          <input type="text" id="swp_st_test_code" class="regular-text" name="<?php echo esc_attr($option); ?>[test_event_code]" value="<?php echo esc_attr($s['test_event_code']); ?>">
-          <p class="description"><?php esc_html_e('Opzionale: per vedere gli eventi in Meta Events Manager → Test Events.', 'swp-server-track'); ?></p>
-        </td>
-      </tr>
-      <tr>
-        <th scope="row"><label for="swp_st_api_version"><?php esc_html_e('Versione API', 'swp-server-track'); ?></label></th>
-        <td><input type="text" id="swp_st_api_version" class="small-text" name="<?php echo esc_attr($option); ?>[api_version]" value="<?php echo esc_attr($s['api_version']); ?>"></td>
-      </tr>
-    </table>
-    <?php submit_button(); ?>
+$checks = [
+  [
+    'ok'    => function_exists('as_enqueue_async_action'),
+    'label' => __('Action Scheduler', 'staffetta'),
+    'yes'   => __('Invii in background e nuovi tentativi automatici.', 'staffetta'),
+    'no'    => __('Non trovato: gli eventi partono subito, senza nuovi tentativi (arriva con WooCommerce).', 'staffetta'),
+  ],
+  [
+    'ok'    => class_exists('WooCommerce'),
+    'label' => 'WooCommerce',
+    'yes'   => __('Rilevato: Purchase dagli ordini.', 'staffetta'),
+    'no'    => __('Non attivo.', 'staffetta'),
+  ],
+  [
+    'ok'    => Staffetta_Tutor_Collector::available(),
+    'label' => 'Tutor LMS',
+    'yes'   => __('Rilevato: Purchase dagli ordini Tutor e iscrizioni ai corsi gratuiti.', 'staffetta'),
+    'no'    => __('Non attivo.', 'staffetta'),
+  ],
+  [
+    'ok'    => Staffetta_Elementor_Collector::available(),
+    'label' => 'Elementor Pro',
+    'yes'   => __('Rilevato: Lead dai form di Elementor 4.', 'staffetta'),
+    'no'    => __('Non attivo.', 'staffetta'),
+  ],
+  [
+    'ok'    => Staffetta_Consent::api_active(),
+    'label' => 'WP Consent API',
+    'yes'   => __('Attiva: Staffetta rispetta il consenso del visitatore.', 'staffetta'),
+    'no'    => __('Non attiva: nessun controllo del consenso. Se usi un banner cookie, installa WP Consent API.', 'staffetta'),
+  ],
+];
+?>
+<div class="stf-settings">
+  <form method="post" action="options.php" class="stf-settings__form">
+    <?php settings_fields('staffetta-settings'); ?>
+
+    <section class="stf-card">
+      <h2><?php esc_html_e('Collegamento con Meta', 'staffetta'); ?></h2>
+      <div class="stf-field">
+        <label for="stf_pixel_id"><?php esc_html_e('Pixel ID (ID del dataset)', 'staffetta'); ?></label>
+        <input type="text" id="stf_pixel_id" inputmode="numeric" class="regular-text" name="<?php echo $name('pixel_id'); ?>" value="<?php echo esc_attr($s['pixel_id']); ?>">
+      </div>
+      <div class="stf-field">
+        <label for="stf_token"><?php esc_html_e('Access token della Conversions API', 'staffetta'); ?></label>
+        <input type="password" id="stf_token" class="regular-text" name="<?php echo $name('access_token'); ?>" value="" autocomplete="new-password"
+          placeholder="<?php echo $s['access_token'] !== '' ? esc_attr__('Token salvato: lascia vuoto per non cambiarlo', 'staffetta') : esc_attr__('Incolla il token', 'staffetta'); ?>">
+        <?php if ($s['access_token'] !== '') : ?>
+          <label class="stf-inline"><input type="checkbox" name="<?php echo $name('access_token_clear'); ?>" value="1"> <?php esc_html_e('Cancella il token salvato', 'staffetta'); ?></label>
+        <?php endif; ?>
+        <p class="description"><?php esc_html_e('Events Manager → il tuo dataset → Impostazioni → Conversions API → Genera token di accesso.', 'staffetta'); ?></p>
+      </div>
+      <div class="stf-field">
+        <label for="stf_test_code"><?php esc_html_e('Test Event Code', 'staffetta'); ?></label>
+        <input type="text" id="stf_test_code" class="regular-text" name="<?php echo $name('test_event_code'); ?>" value="<?php echo esc_attr($s['test_event_code']); ?>">
+        <p class="description"><?php esc_html_e('Solo durante le prove: gli eventi compaiono in Events Manager → Test Events. Svuotalo quando vai in produzione.', 'staffetta'); ?></p>
+      </div>
+      <div class="stf-field">
+        <label for="stf_api"><?php esc_html_e('Versione Graph API', 'staffetta'); ?></label>
+        <input type="text" id="stf_api" style="width:110px" name="<?php echo $name('api_version'); ?>" value="<?php echo esc_attr($s['api_version']); ?>">
+      </div>
+    </section>
+
+    <section class="stf-card">
+      <h2><?php esc_html_e('Invio', 'staffetta'); ?></h2>
+      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('enabled'); ?>" value="1" <?php checked($s['enabled'], 1); ?>>
+        <span><strong><?php esc_html_e('Attivo', 'staffetta'); ?></strong> — <?php esc_html_e('registra e invia gli eventi', 'staffetta'); ?></span></label>
+      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('dry_run'); ?>" value="1" <?php checked($s['dry_run'], 1); ?>>
+        <span><strong><?php esc_html_e('Dry-run', 'staffetta'); ?></strong> — <?php esc_html_e('registra gli eventi nel registro ma non li invia a Meta', 'staffetta'); ?></span></label>
+    </section>
+
+    <section class="stf-card">
+      <h2><?php esc_html_e('Pixel nel browser', 'staffetta'); ?></h2>
+      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('pixel_browser'); ?>" value="1" <?php checked($s['pixel_browser'], 1); ?>>
+        <span><strong><?php esc_html_e('Carica Meta Pixel', 'staffetta'); ?></strong> — <?php esc_html_e('PageView su ogni pagina e gli stessi eventi del server con lo stesso event_id, così Meta li deduplica', 'staffetta'); ?></span></label>
+      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('pixel_advanced'); ?>" value="1" <?php checked($s['pixel_advanced'], 1); ?>>
+        <span><strong><?php esc_html_e('Advanced matching', 'staffetta'); ?></strong> — <?php esc_html_e('per gli utenti loggati passa al Pixel email, nome e ID cliente hashati', 'staffetta'); ?></span></label>
+      <p class="description stf-warn"><?php esc_html_e('Attivalo solo se il Pixel non è già caricato da un altro plugin, dal tema o da Google Tag Manager: altrimenti i PageView vengono contati due volte.', 'staffetta'); ?></p>
+    </section>
+
+    <section class="stf-card">
+      <h2><?php esc_html_e('Consenso', 'staffetta'); ?></h2>
+      <div class="stf-field">
+        <label for="stf_consent"><?php esc_html_e('Controllo del consenso', 'staffetta'); ?></label>
+        <select id="stf_consent" name="<?php echo $name('consent_mode'); ?>">
+          <option value="auto" <?php selected($s['consent_mode'], 'auto'); ?>><?php esc_html_e('Usa la WP Consent API quando è attiva (consigliato)', 'staffetta'); ?></option>
+          <option value="off" <?php selected($s['consent_mode'], 'off'); ?>><?php esc_html_e('Non controllare il consenso', 'staffetta'); ?></option>
+        </select>
+      </div>
+      <div class="stf-field">
+        <label for="stf_category"><?php esc_html_e('Categoria richiesta', 'staffetta'); ?></label>
+        <select id="stf_category" name="<?php echo $name('consent_category'); ?>">
+          <?php foreach (['marketing' => 'marketing', 'statistics' => 'statistics', 'statistics-anonymous' => 'statistics-anonymous', 'preferences' => 'preferences', 'functional' => 'functional'] as $k => $label) : ?>
+            <option value="<?php echo esc_attr($k); ?>" <?php selected($s['consent_category'], $k); ?>><?php echo esc_html($label); ?></option>
+          <?php endforeach; ?>
+        </select>
+        <p class="description"><?php esc_html_e('Senza consenso il Pixel resta bloccato, i cookie di attribuzione non vengono scritti e l’evento server compare nel registro come “Senza consenso”, senza partire.', 'staffetta'); ?></p>
+      </div>
+    </section>
+
+    <section class="stf-card">
+      <h2><?php esc_html_e('Sorgenti di eventi', 'staffetta'); ?></h2>
+      <?php
+      $sources = [
+        'src_woocommerce'   => ['WooCommerce', __('Purchase quando l’ordine è pagato', 'staffetta')],
+        'src_tutor'         => ['Tutor LMS', __('ViewContent sulla pagina del corso, AddToCart, InitiateCheckout al checkout, AddPaymentInfo all’invio del pagamento e Purchase quando l’ordine è pagato (Paddle, Stripe, PayPal…), dal server e dal Pixel', 'staffetta')],
+        'tutor_free_enroll' => [__('Iscrizioni gratuite Tutor', 'staffetta'), __('CompleteRegistration quando qualcuno si iscrive a un corso gratuito', 'staffetta')],
+        'src_elementor'     => [__('Form di Elementor', 'staffetta'), __('Lead quando un form di Elementor 4 viene inviato con successo, dal server e dal Pixel', 'staffetta')],
+      ];
+      foreach ($sources as $key => [$title, $desc]) :
+        $on = Staffetta_Settings::source_available($key);
+        ?>
+        <label class="stf-switch<?php echo $on ? '' : ' is-disabled'; ?>"><input type="checkbox" name="<?php echo $name($key); ?>" value="1" <?php checked($on && $s[$key], true); ?> <?php disabled(! $on); ?>>
+          <span><strong><?php echo esc_html($title); ?></strong> — <?php echo esc_html($desc); ?>
+          <?php if (! $on) : ?><em class="stf-off-note"><?php echo esc_html(sprintf(__('%s non è attivo su questo sito: sorgente spenta.', 'staffetta'), Staffetta_Settings::PLUGIN_SOURCES[$key])); ?></em><?php endif; ?></span></label>
+      <?php endforeach; ?>
+      <?php $pv_on = $s['enabled'] && $s['pixel_browser'] && $s['pixel_id'] !== ''; ?>
+      <div class="stf-switch stf-switch--info<?php echo $pv_on ? '' : ' is-disabled'; ?>">
+        <span class="stf-state" aria-hidden="true"><?php echo $pv_on ? '✓' : '–'; ?></span>
+        <span><strong><?php esc_html_e('PageView dal browser', 'staffetta'); ?></strong> — <?php esc_html_e('parte su ogni pagina quando è acceso “Carica Meta Pixel” (sezione Pixel nel browser)', 'staffetta'); ?>
+          <em class="stf-off-note"><?php echo $pv_on ? esc_html__('Acceso: il Pixel è attivo.', 'staffetta') : esc_html__('Spento: accendi il Pixel e inserisci il Pixel ID.', 'staffetta'); ?></em></span>
+      </div>
+      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('src_pageview'); ?>" value="1" <?php checked($s['src_pageview'], 1); ?>>
+        <span><strong><?php esc_html_e('PageView dal server', 'staffetta'); ?></strong> — <?php esc_html_e('ogni visita parte anche dal server, con lo stesso event_id del Pixel (serve il Pixel attivo)', 'staffetta'); ?></span></label>
+    </section>
+
+    <section class="stf-card">
+      <h2><?php esc_html_e('Registro', 'staffetta'); ?></h2>
+      <div class="stf-field">
+        <label for="stf_retention"><?php esc_html_e('Conserva gli eventi per (giorni)', 'staffetta'); ?></label>
+        <input type="number" id="stf_retention" class="small-text" min="7" max="730" name="<?php echo $name('retention_days'); ?>" value="<?php echo esc_attr($s['retention_days']); ?>">
+        <p class="description"><?php esc_html_e('Il registro contiene IP e browser dei clienti: tienilo solo per il tempo che serve.', 'staffetta'); ?></p>
+      </div>
+    </section>
+
+    <div class="stf-save"><?php submit_button(__('Salva impostazioni', 'staffetta'), 'primary', 'submit', false); ?></div>
   </form>
 
-  <hr>
+  <aside class="stf-settings__side">
+    <section class="stf-card" id="stf-test">
+      <h2><?php esc_html_e('Prova il collegamento', 'staffetta'); ?></h2>
+      <p><?php esc_html_e('Manda subito a Meta un evento PageView con il Test Event Code, anche in dry-run, e mostra la risposta.', 'staffetta'); ?></p>
+      <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+        <?php wp_nonce_field('staffetta_test_event'); ?>
+        <input type="hidden" name="action" value="staffetta_test_event">
+        <button class="button button-primary" <?php disabled($s['pixel_id'] === '' || $s['access_token'] === ''); ?>><?php esc_html_e('Invia evento di test', 'staffetta'); ?></button>
+      </form>
+      <?php
+      $test_id = (int) ($_GET['stf_event'] ?? 0);
+      $test    = $test_id ? Staffetta_Events::get($test_id) : null;
+      if ($test) : ?>
+        <div class="stf-test-result">
+          <?php echo Staffetta_Admin::status_badge($test->status); // phpcs:ignore ?>
+          <dl>
+            <dt>HTTP</dt><dd><?php echo esc_html($test->http_code ?: '—'); ?></dd>
+            <dt>events_received</dt><dd><?php echo esc_html($test->events_received ?? '—'); ?></dd>
+            <dt>fbtrace_id</dt><dd><code><?php echo esc_html($test->fbtrace_id ?: '—'); ?></code></dd>
+            <?php if ($test->error_message) : ?><dt><?php esc_html_e('Messaggio', 'staffetta'); ?></dt><dd class="stf-error-text"><?php echo esc_html($test->error_message); ?></dd><?php endif; ?>
+          </dl>
+        </div>
+      <?php endif; ?>
+    </section>
 
-  <h2><?php esc_html_e('Diagnostica — ultimi eventi', 'swp-server-track'); ?></h2>
-  <?php $entries = $logger->entries(); ?>
-  <?php if (empty($entries)) : ?>
-    <p><?php esc_html_e('Nessun evento registrato finora.', 'swp-server-track'); ?></p>
-  <?php else : ?>
-    <table class="widefat striped">
-      <thead>
-        <tr>
-          <th><?php esc_html_e('Ora', 'swp-server-track'); ?></th>
-          <th><?php esc_html_e('Evento', 'swp-server-track'); ?></th>
-          <th><?php esc_html_e('Modalità', 'swp-server-track'); ?></th>
-          <th><?php esc_html_e('Esito', 'swp-server-track'); ?></th>
-          <th><?php esc_html_e('Dettaglio', 'swp-server-track'); ?></th>
-        </tr>
-      </thead>
-      <tbody>
-        <?php foreach ($entries as $e) : ?>
-          <tr>
-            <td><?php echo esc_html($e['time'] ?? ''); ?></td>
-            <td><?php echo esc_html($e['event'] ?? ''); ?></td>
-            <td><?php echo esc_html($e['mode'] ?? ''); ?></td>
-            <td><?php echo esc_html($e['result'] ?? ''); ?></td>
-            <td><code style="font-size:11px; white-space:pre-wrap; display:block; max-width:600px;"><?php
-              $detail = $e['payload'] ?? ($e['error'] ?? ['fbtrace_id' => $e['fbtrace_id'] ?? null]);
-              echo esc_html(wp_json_encode($detail, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-            ?></code></td>
-          </tr>
+    <section class="stf-card">
+      <h2><?php esc_html_e('Stato del sito', 'staffetta'); ?></h2>
+      <ul class="stf-checks">
+        <?php foreach ($checks as $c) : ?>
+          <li class="<?php echo $c['ok'] ? 'is-ok' : 'is-off'; ?>">
+            <span class="stf-checks__icon" aria-hidden="true"><?php echo $c['ok'] ? '✓' : '–'; ?></span>
+            <div><strong><?php echo esc_html($c['label']); ?></strong><br><span><?php echo esc_html($c['ok'] ? $c['yes'] : $c['no']); ?></span></div>
+          </li>
         <?php endforeach; ?>
-      </tbody>
-    </table>
-  <?php endif; ?>
+      </ul>
+    </section>
+
+    <section class="stf-card">
+      <h2><?php esc_html_e('Svuota il registro', 'staffetta'); ?></h2>
+      <p><?php esc_html_e('Cancella tutti gli eventi registrati. Non tocca nulla su Meta.', 'staffetta'); ?></p>
+      <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" onsubmit="return confirm('<?php echo esc_js(__('Cancellare tutto il registro eventi?', 'staffetta')); ?>');">
+        <?php wp_nonce_field('staffetta_purge'); ?>
+        <input type="hidden" name="action" value="staffetta_purge">
+        <button class="button button-link-delete"><?php esc_html_e('Svuota registro', 'staffetta'); ?></button>
+      </form>
+    </section>
+  </aside>
 </div>

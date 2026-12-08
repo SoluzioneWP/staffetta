@@ -5,43 +5,58 @@ if (! defined('ABSPATH')) {
 }
 
 /**
- * Bootstrap del plugin: aggancia settings, collector e handler asincrono.
+ * Bootstrap: impostazioni, sorgenti di eventi, Pixel, invio e pulizia.
  */
-class SWP_ST_Plugin
+class Staffetta_Plugin
 {
-  private static ?SWP_ST_Plugin $instance = null;
+  private static ?Staffetta_Plugin $instance = null;
 
-  public SWP_ST_Settings $settings;
+  public Staffetta_Settings $settings;
 
-  public static function instance(): SWP_ST_Plugin
+  public static function instance(): Staffetta_Plugin
   {
     if (self::$instance === null) {
       self::$instance = new self();
+      self::$instance->boot();
     }
     return self::$instance;
   }
 
   private function __construct()
   {
-    $this->settings = new SWP_ST_Settings();
-    $this->settings->hooks();
-
-    // Collector eventi WooCommerce (solo se WooCommerce è attivo)
-    if (class_exists('WooCommerce')) {
-      (new SWP_ST_Woo_Collector($this->settings))->hooks();
-    }
-
-    // Handler asincrono per l'invio a Meta CAPI (Action Scheduler o fallback diretto)
-    add_action('swp_st_send_meta_capi', [$this, 'handle_send_meta_capi'], 10, 1);
+    $this->settings = new Staffetta_Settings();
   }
 
-  /**
-   * Eseguito in background: invia l'evento già costruito al dispatcher Meta.
-   *
-   * @param array $payload Evento normalizzato (user_data già hashato).
-   */
-  public function handle_send_meta_capi(array $payload): void
+  private function boot(): void
   {
-    (new SWP_ST_Meta_CAPI($this->settings))->send($payload);
+    Staffetta_Consent::hooks();
+    Staffetta_Dispatcher::hooks();
+    Staffetta_Pixel::hooks();
+
+    if (class_exists('WooCommerce')) {
+      (new Staffetta_Woo_Collector($this->settings))->hooks();
+    }
+    if (Staffetta_Tutor_Collector::available()) {
+      (new Staffetta_Tutor_Collector($this->settings))->hooks();
+    }
+    if (Staffetta_Elementor_Collector::available()) {
+      (new Staffetta_Elementor_Collector($this->settings))->hooks();
+    }
+    (new Staffetta_Pageview_Collector($this->settings))->hooks();
+    Staffetta_Importer::hooks();
+
+    add_action(Staffetta_Installer::CRON_HOOK, [$this, 'cleanup']);
+
+    if (is_admin() && class_exists('Staffetta_Admin')) {
+      (new Staffetta_Admin($this->settings))->hooks();
+    }
+  }
+
+  public function cleanup(): void
+  {
+    $days = (int) $this->settings->get('retention_days');
+    Staffetta_Events::purge($days);
+    Staffetta_Events::cap_pageviews();
+    Staffetta_Stats::purge($days);
   }
 }

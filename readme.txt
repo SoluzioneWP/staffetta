@@ -1,32 +1,64 @@
-=== SWP Server Track ===
+=== Staffetta ===
 Contributors: soluzionewp
-Tags: conversions api, server-side tracking, meta capi, woocommerce, facebook
+Tags: conversions api, meta pixel, server-side tracking, woocommerce, tutor lms, elementor
 Requires at least: 6.0
-Tested up to: 6.8
+Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.1.0
+Stable tag: 0.4.0
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Invio server-side degli eventi di conversione alle piattaforme pubblicitarie. Primo modulo: WooCommerce Purchase verso Meta Conversions API.
+Meta Pixel and Conversions API, passed hand to hand: every key event from browser and server, deduplicated, with a dashboard of results.
 
 == Description ==
 
-SWP Server Track invia gli eventi di conversione direttamente dal server alle API delle piattaforme pubblicitarie, riducendo la perdita di dati dovuta ad ad blocker, ITP e restrizioni dei browser.
+Ad blockers, cookie restrictions and iOS privacy rules mean your Meta Pixel misses a growing share of conversions. Staffetta sends each key event on two lanes: from the visitor's browser through the Pixel, and from your server through the Meta Conversions API. Both carry the same event ID, so Meta counts each event once.
 
-Modulo attuale (v0.1.0):
+= What it tracks =
 
-* Evento **Purchase** di WooCommerce inviato a **Meta Conversions API (CAPI)**.
-* **Hashing SHA-256** dei dati identificativi (email, telefono) prima dell'invio.
-* Raccolta dei parametri di match: IP, user agent, `_fbp`, `_fbc` (ricostruito da `fbclid`).
-* Invio **asincrono** tramite Action Scheduler (non blocca il checkout).
-* **Deduplicazione**: `event_id` stabile per ordine (salvato in order meta).
-* Modalità **dry-run**: registra il payload senza inviarlo, per test senza credenziali.
-* Pannello di **diagnostica** con gli ultimi eventi ed esiti.
+* Page views, from the browser and from the server (the server copy needs the Pixel turned on)
+* Leads from Elementor 4 forms (Elementor Pro)
+* Purchases from WooCommerce and from Tutor LMS with any gateway, Paddle, Stripe and PayPal included
+* The Tutor LMS buying journey: ViewContent on the course page, AddToCart, InitiateCheckout on the checkout page and AddPaymentInfo when the checkout is sent, each from browser and server with the same event ID
+* Free course enrollments in Tutor LMS, as CompleteRegistration
 
-In roadmap: Google (GA4 Measurement Protocol + Google Ads), altri eventi, Consent Mode v2, eventi personalizzati.
+Each source switches on only when its plugin is active on the site, so nothing fires where it should not.
+
+= Better matching, more attributed results =
+
+Staffetta sends customer data hashed with SHA-256: email, phone with international prefix, name, city, postcode, country and customer ID, plus IP address and browser. It also stores the Facebook click ID when the visitor clicks an ad, with the time of the click, and passes it with later events. Meta can then link more conversions to your ads.
+
+= See what really happens =
+
+A dashboard shows which events were sent, where they came from, which campaigns and UTM sources generated them, and how Meta answered. The Pages and Sources views count events per page and per UTM combination. The event log lets you filter, open any event, read Meta's response and send it again with one click.
+
+= Privacy and reliability =
+
+When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.4.0 =
+* Tutor LMS: ViewContent sulla pagina del corso, AddToCart, InitiateCheckout sulla pagina di checkout e AddPaymentInfo all'invio del pagamento, dal Pixel e dal server con lo stesso event_id (funziona anche con le pagine in cache).
+* Impostazioni: tra le sorgenti c'è la riga "PageView dal browser", accesa quando è acceso il Pixel.
+
+= 0.3.1 =
+* Le sorgenti WooCommerce, Tutor LMS e form di Elementor restano spente, e non si possono accendere, finché il loro plugin non è attivo sul sito.
+
+= 0.3.0 =
+* Unite le funzioni di Staffetta 0.9: Lead dai form di Elementor 4, PageView dal server con sendBeacon, Pixel con eventi automatici spenti, pagine "Pagine" e "Provenienza (UTM)".
+* Importazione automatica dei dati della 0.9: impostazioni (Pixel e server restano accesi), log degli invii nel registro eventi, contatori per pagina e per UTM. Le tabelle della 0.9 restano come copia.
+* Il registro tiene gli ultimi 20.000 PageView e ne toglie IP e browser dopo l'invio; i contatori restano per tutto il periodo di conservazione.
+* Gli UTM degli eventi vengono dall'indirizzo della pagina o, se mancano, dall'ultima campagna d'arrivo; riconosce anche gclid.
+* Registro: tempo di risposta di Meta, eventi di test segnati a parte (non entrano nei contatori).
+* Graph API predefinita v27.0.
+
+= 0.2.0 =
+* Rinominato da SWP Server Track a Staffetta (impostazioni migrate in automatico).
+* Pixel nel browser con deduplica, Tutor LMS, consenso, match quality, attribuzione campagne, nuovi tentativi, nuovo backend con dashboard e registro eventi.
+* Corretto: il contesto (IP, browser, cookie) ora è quello del cliente salvato al checkout, non quello dell'admin o del webhook.
+* Corretto: _fbc porta l'orario del clic e non quello dell'acquisto.
+* Graph API predefinita v26.0.
 
 = 0.1.0 =
 * Primo incremento: WooCommerce Purchase → Meta CAPI, hashing PII, invio asincrono, dry-run, diagnostica.
