@@ -8,6 +8,10 @@
  *   funziona anche con le pagine servite dalla cache.
  * - Form di Elementor 4: aggiunge al form event_id, _fbp e _fbc e, se l'invio
  *   riesce, manda il Lead al Pixel con lo stesso event_id del server.
+ * - Tutor LMS: ViewContent sulla pagina del corso, AddToCart quando un corso
+ *   entra nel carrello, InitiateCheckout sulla pagina di checkout e
+ *   AddPaymentInfo all'invio del checkout, dal Pixel e dal server con lo
+ *   stesso event_id.
  * - Con la WP Consent API attiva fa tutto questo solo dopo il consenso.
  */
 (function () {
@@ -93,6 +97,85 @@
     navigator.sendBeacon(cfg.ajax, data);
   }
 
+  // ── Tutor LMS ─────────────────────────────────────────────────────────────
+  var tutor = cfg.tutor || null;
+
+  function track(name, data, id) {
+    if (cfg.pixel && typeof window.fbq === 'function') {
+      window.fbq('track', name, data || {}, { eventID: id });
+    }
+  }
+
+  function tutorData(course) {
+    var d = tutor.data || {};
+    if (course && String(course) !== String(tutor.course) && tutor.page !== 'checkout') {
+      return { content_ids: [String(course)], content_type: 'product', currency: d.currency };
+    }
+    return d;
+  }
+
+  function tutorEvent(name, course) {
+    if (!tutor || !granted) return;
+    var id = newId();
+    track(name, tutorData(course), id);
+    if (!tutor.ajax || !navigator.sendBeacon) return;
+    var data = new FormData();
+    data.append('action', 'staf_event');
+    data.append('staf_name', name);
+    data.append('staf_event_id', id);
+    data.append('staf_course', course || '');
+    data.append('staf_fbp', getCookie('_fbp'));
+    data.append('staf_fbc', getCookie('_fbc'));
+    data.append('referrer', location.href);
+    navigator.sendBeacon(tutor.ajax, data);
+  }
+
+  function tutorPage() {
+    if (!tutor) return;
+    if (tutor.page === 'course' && tutor.course) tutorEvent('ViewContent', tutor.course);
+    if (tutor.page === 'checkout') tutorEvent('InitiateCheckout', 0);
+  }
+
+  if (tutor) {
+    // AddToCart: Tutor sostituisce il pulsante con "Vedi carrello" quando
+    // l'aggiunta riesce; il server controlla che il corso sia davvero nel carrello.
+    var pending = null;
+    document.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.tutor-native-add-to-cart') : null;
+      if (btn && btn.dataset.courseId) pending = { course: btn.dataset.courseId, until: Date.now() + 20000 };
+    }, true);
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(function () {
+        if (!pending) return;
+        if (Date.now() > pending.until) { pending = null; return; }
+        if (document.querySelector('[data-cy="tutor-native-view-cart"]')) {
+          var course = pending.course;
+          pending = null;
+          tutorEvent('AddToCart', course);
+        }
+      }).observe(document.documentElement, { childList: true, subtree: true });
+    }
+
+    // AddPaymentInfo: all'invio del checkout l'event_id va nel form, così
+    // l'evento del server (creato con l'ordine) ha lo stesso del Pixel.
+    document.addEventListener('submit', function (e) {
+      var form = e.target;
+      if (!granted || !form || form.id !== 'tutor-checkout-form') return;
+      var method = form.querySelector('[name="payment_method"]:checked') || form.querySelector('[name="payment_method"]');
+      if (!method || !method.value || method.value === 'free') return;
+      var id = newId();
+      var field = form.querySelector('input[name="staf_api_id"]');
+      if (!field) {
+        field = document.createElement('input');
+        field.type = 'hidden';
+        field.name = 'staf_api_id';
+        form.appendChild(field);
+      }
+      field.value = id;
+      track('AddPaymentInfo', tutor.data || {}, id);
+    }, true);
+  }
+
   function grant() {
     if (granted) return;
     granted = true;
@@ -101,6 +184,7 @@
       window.fbq('consent', 'grant');
     }
     sendPageView();
+    tutorPage();
   }
 
   if (hasConsent()) {

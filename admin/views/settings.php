@@ -113,7 +113,7 @@ $checks = [
       <?php
       $sources = [
         'src_woocommerce'   => ['WooCommerce', __('Purchase quando l’ordine è pagato', 'staffetta')],
-        'src_tutor'         => ['Tutor LMS', __('Purchase quando l’ordine è pagato (Paddle, Stripe, PayPal…)', 'staffetta')],
+        'src_tutor'         => ['Tutor LMS', __('ViewContent sulla pagina del corso, AddToCart, InitiateCheckout al checkout, AddPaymentInfo all’invio del pagamento e Purchase quando l’ordine è pagato (Paddle, Stripe, PayPal…), dal server e dal Pixel', 'staffetta')],
         'tutor_free_enroll' => [__('Iscrizioni gratuite Tutor', 'staffetta'), __('CompleteRegistration quando qualcuno si iscrive a un corso gratuito', 'staffetta')],
         'src_elementor'     => [__('Form di Elementor', 'staffetta'), __('Lead quando un form di Elementor 4 viene inviato con successo, dal server e dal Pixel', 'staffetta')],
       ];
@@ -124,6 +124,12 @@ $checks = [
           <span><strong><?php echo esc_html($title); ?></strong> — <?php echo esc_html($desc); ?>
           <?php if (! $on) : ?><em class="stf-off-note"><?php echo esc_html(sprintf(__('%s non è attivo su questo sito: sorgente spenta.', 'staffetta'), Staffetta_Settings::PLUGIN_SOURCES[$key])); ?></em><?php endif; ?></span></label>
       <?php endforeach; ?>
+      <?php $pv_on = $s['enabled'] && $s['pixel_browser'] && $s['pixel_id'] !== ''; ?>
+      <div class="stf-switch stf-switch--info<?php echo $pv_on ? '' : ' is-disabled'; ?>">
+        <span class="stf-state" aria-hidden="true"><?php echo $pv_on ? '✓' : '–'; ?></span>
+        <span><strong><?php esc_html_e('PageView dal browser', 'staffetta'); ?></strong> — <?php esc_html_e('parte su ogni pagina quando è acceso “Carica Meta Pixel” (sezione Pixel nel browser)', 'staffetta'); ?>
+          <em class="stf-off-note"><?php echo $pv_on ? esc_html__('Acceso: il Pixel è attivo.', 'staffetta') : esc_html__('Spento: accendi il Pixel e inserisci il Pixel ID.', 'staffetta'); ?></em></span>
+      </div>
       <label class="stf-switch"><input type="checkbox" name="<?php echo $name('src_pageview'); ?>" value="1" <?php checked($s['src_pageview'], 1); ?>>
         <span><strong><?php esc_html_e('PageView dal server', 'staffetta'); ?></strong> — <?php esc_html_e('ogni visita parte anche dal server, con lo stesso event_id del Pixel (serve il Pixel attivo)', 'staffetta'); ?></span></label>
     </section>

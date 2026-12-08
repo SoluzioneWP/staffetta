@@ -7,6 +7,7 @@ Ad blockers, cookie restrictions and iOS privacy rules mean your Meta Pixel miss
 - Page views, from the browser and from the server (the server copy needs the Pixel turned on)
 - Leads from Elementor 4 forms (Elementor Pro)
 - Purchases from WooCommerce and from Tutor LMS with any gateway, Paddle, Stripe and PayPal included
+- The Tutor LMS buying journey: ViewContent on the course page, AddToCart, InitiateCheckout on the checkout page and AddPaymentInfo when the checkout is sent, each from browser and server with the same event ID
 - Free course enrollments in Tutor LMS, as CompleteRegistration
 
 Each source switches on only when its plugin is active on the site, so nothing fires where it should not.

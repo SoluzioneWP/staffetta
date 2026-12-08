@@ -11,10 +11,18 @@ if (! defined('ABSPATH')) {
  *   con il contesto del cliente salvato al momento del checkout.
  * - Purchase nel browser: sulla pagina "ordine completato", stesso event_id.
  * - CompleteRegistration: iscrizione a un corso gratuito.
+ * - Percorso d'acquisto, dal Pixel e dal server con lo stesso event_id:
+ *   ViewContent (pagina del corso), AddToCart (aggiunta al carrello),
+ *   InitiateCheckout (pagina di checkout), AddPaymentInfo (invio del checkout).
+ *   staffetta.js genera l'event_id, lo passa al Pixel e lo manda al server in
+ *   background: funziona anche con le pagine in cache. Il server ricava corsi
+ *   e prezzi da solo, non si fida dei valori del browser.
  */
 class Staffetta_Tutor_Collector
 {
   const CTX_PREFIX = 'staffetta_ctx_tutor_';
+  const ACTION     = 'staf_event';
+  const FUNNEL     = ['ViewContent', 'AddToCart', 'InitiateCheckout'];
 
   private Staffetta_Settings $settings;
 
@@ -34,6 +42,9 @@ class Staffetta_Tutor_Collector
     add_action('tutor_order_payment_status_changed', [$this, 'on_payment_status_changed'], 10, 3);
     add_action('tutor_order_placement_success', [$this, 'on_success_page'], 10, 1);
     add_action('tutor_after_enrolled', [$this, 'on_enrolled'], 10, 3);
+    add_filter('staffetta_js_config', [$this, 'js_config'], 10, 2);
+    add_action('wp_ajax_' . self::ACTION, [$this, 'handle_funnel']);
+    add_action('wp_ajax_nopriv_' . self::ACTION, [$this, 'handle_funnel']);
   }
 
   private function enabled(): bool
@@ -54,6 +65,7 @@ class Staffetta_Tutor_Collector
 
     if (Staffetta_Identity::is_customer_request($user_id)) {
       set_transient(self::CTX_PREFIX . $order_id, Staffetta_Identity::capture(), 30 * DAY_IN_SECONDS);
+      $this->add_payment_info($order_id, $order_data);
     }
 
     // Ordini già pagati alla creazione (es. coupon 100%).
@@ -159,5 +171,179 @@ class Staffetta_Tutor_Collector
     $ref = sprintf(__('Iscrizione: %s', 'staffetta'), get_the_title($course_id));
     Staffetta_Dispatcher::track($event, 'tutor', $ctx, $ref);
     Staffetta_Pixel::defer($user_id, 'CompleteRegistration', $event['event_id'], $event['custom_data'], 'tutor', $ref);
+  }
+
+  // --- Percorso d'acquisto ---
+
+  private static function checkout_page_id(): int
+  {
+    return class_exists('\Tutor\Ecommerce\CheckoutController') ? (int) \Tutor\Ecommerce\CheckoutController::get_page_id() : 0;
+  }
+
+  /** Dati per staffetta.js: che pagina è e dove mandare gli eventi. */
+  public function js_config(array $cfg, bool $skip): array
+  {
+    if (! $this->enabled() || $skip) {
+      return $cfg;
+    }
+    $page   = '';
+    $course = 0;
+    $ids    = [];
+    if (is_singular(tutor()->course_post_type)) {
+      $page   = 'course';
+      $course = (int) get_queried_object_id();
+      $ids    = [$course];
+    } elseif (self::checkout_page_id() && is_page(self::checkout_page_id())) {
+      $page   = 'checkout';
+      $direct = (int) ($_GET['course_id'] ?? 0); // phpcs:ignore WordPress.Security.NonceVerification
+      $ids    = self::is_course($direct) ? [$direct] : self::cart_course_ids(get_current_user_id());
+    }
+    // Stessi dati del server, per il Pixel: valore, valuta e corsi.
+    $data = [
+      'content_ids'  => array_map('strval', $ids),
+      'content_type' => 'product',
+      'currency'     => Staffetta_Event_Builder::tutor_currency(),
+    ];
+    if ($ids) {
+      $data['value']     = round(array_sum(array_map([Staffetta_Event_Builder::class, 'tutor_course_price'], $ids)), 2);
+      $data['num_items'] = count($ids);
+    }
+    $cfg['tutor'] = [
+      'page'   => $page,
+      'course' => $course,
+      'data'   => $data,
+      'ajax'   => $this->settings->get('access_token') !== '' ? admin_url('admin-ajax.php') : '',
+    ];
+    return $cfg;
+  }
+
+  /** Corsi nel carrello dell'utente collegato. */
+  private static function cart_course_ids(int $user_id): array
+  {
+    if (! $user_id || ! class_exists('\Tutor\Models\CartModel')) {
+      return [];
+    }
+    $items = (new \Tutor\Models\CartModel())->get_cart_items($user_id, false);
+    $ids   = [];
+    foreach ((array) $items as $item) {
+      $ids[] = (int) (is_object($item) ? ($item->ID ?? 0) : ($item['ID'] ?? 0));
+    }
+    return array_values(array_filter($ids));
+  }
+
+  private static function is_course(int $id): bool
+  {
+    return $id > 0 && get_post_type($id) === tutor()->course_post_type && get_post_status($id) === 'publish';
+  }
+
+  /**
+   * ViewContent, AddToCart e InitiateCheckout chiamati in background dalla
+   * pagina, con lo stesso event_id già usato dal Pixel.
+   */
+  public function handle_funnel(): void
+  {
+    status_header(204);
+    $name  = Staffetta_Identity::post('staf_name');
+    $valid = $this->enabled()
+      && $this->settings->get('access_token') !== ''
+      && in_array($name, self::FUNNEL, true)
+      && Staffetta_Pageview_Collector::valid_request()
+      && Staffetta_Consent::granted();
+    if (! $valid) {
+      exit;
+    }
+
+    $url     = esc_url_raw(Staffetta_Identity::post('referrer'));
+    $user_id = get_current_user_id();
+    $course  = (int) Staffetta_Identity::post('staf_course');
+    $ids     = [];
+
+    if ($name === 'ViewContent') {
+      $ids = self::is_course($course) ? [$course] : [];
+    } elseif ($name === 'AddToCart') {
+      // Vale solo se il corso è davvero finito nel carrello, una volta all'ora.
+      $key = 'staffetta_atc_' . $user_id . '_' . $course;
+      if (self::is_course($course) && $user_id && \Tutor\Models\CartModel::is_course_in_user_cart($user_id, $course) && ! get_transient($key)) {
+        set_transient($key, 1, HOUR_IN_SECONDS);
+        $ids = [$course];
+      }
+    } else {
+      // Checkout: "compra ora" con ?course_id=, altrimenti il carrello.
+      $query = [];
+      parse_str((string) wp_parse_url($url, PHP_URL_QUERY), $query);
+      $direct = (int) ($query['course_id'] ?? 0);
+      $ids    = self::is_course($direct) ? [$direct] : self::cart_course_ids($user_id);
+    }
+
+    if (! $ids) {
+      exit;
+    }
+
+    $ctx   = Staffetta_Identity::capture_page($url, [
+      'staf_fbp' => Staffetta_Identity::post('staf_fbp'),
+      'staf_fbc' => Staffetta_Identity::post('staf_fbc'),
+    ]);
+    $event = Staffetta_Event_Builder::tutor_course_event($name, Staffetta_Identity::post('staf_event_id'), $ids, $ctx);
+    if (Staffetta_Events::exists($event['event_id'], 'server')) {
+      exit;
+    }
+
+    if (function_exists('fastcgi_finish_request')) {
+      fastcgi_finish_request();
+    }
+    Staffetta_Dispatcher::track($event, 'tutor', $ctx, self::ref($ids), false);
+    exit;
+  }
+
+  private static function ref(array $ids): string
+  {
+    return implode(', ', array_filter(array_map('get_the_title', $ids)));
+  }
+
+  /**
+   * AddPaymentInfo: il cliente ha inviato il checkout con un metodo di
+   * pagamento ed è stato creato l'ordine. L'event_id arriva dal form (lo ha
+   * già usato il Pixel); se manca, il Pixel lo manda alla pagina successiva.
+   */
+  private function add_payment_info(int $order_id, array $order_data): void
+  {
+    $method = sanitize_key(Staffetta_Identity::post('payment_method'));
+    $total  = (float) ($order_data['total_price'] ?? 0);
+    if ($method === '' || $method === 'free' || $total <= 0) {
+      return;
+    }
+
+    $ids = [];
+    foreach ((array) ($order_data['items'] ?? []) as $item) {
+      $item  = (array) $item;
+      $ids[] = (int) ($item['item_id'] ?? 0);
+    }
+    $ids = array_values(array_filter($ids));
+    if (! $ids) {
+      $order = $this->order($order_id);
+      foreach ((array) ($order->items ?? []) as $item) {
+        $ids[] = (int) ($item->item_id ?? $item->id ?? 0);
+      }
+      $ids = array_values(array_filter($ids));
+    }
+
+    $posted   = Staffetta_Identity::event_id(Staffetta_Identity::post('staf_api_id'));
+    $event_id = $posted !== '' ? $posted : 'tutor_api_' . $order_id;
+    if (Staffetta_Events::exists($event_id, 'server')) {
+      return;
+    }
+
+    $ctx   = Staffetta_Identity::capture();
+    $event = Staffetta_Event_Builder::tutor_course_event('AddPaymentInfo', $event_id, $ids, $ctx, [
+      'order_id'       => (string) $order_id,
+      'payment_method' => $method,
+    ], $total);
+    /* translators: %d: numero ordine Tutor */
+    $ref = sprintf(__('Ordine Tutor #%d', 'staffetta'), $order_id);
+    Staffetta_Dispatcher::track($event, 'tutor', $ctx, $ref);
+
+    if ($posted === '') {
+      Staffetta_Pixel::defer(get_current_user_id(), 'AddPaymentInfo', $event_id, $event['custom_data'] ?? [], 'tutor', $ref);
+    }
   }
 }

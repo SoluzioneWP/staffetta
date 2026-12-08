@@ -53,14 +53,17 @@ class Staffetta_Pixel
     }
     wp_enqueue_script('staffetta', STAFFETTA_URL . 'assets/staffetta.js', [], STAFFETTA_VERSION, true);
     $s = self::settings();
-    wp_add_inline_script('staffetta', 'window.StaffettaCfg = ' . wp_json_encode([
+    $cfg = [
       'consentRequired' => Staffetta_Consent::required(),
       'category'        => Staffetta_Consent::category(),
       'days'            => 90,
       'pixel'           => self::active() && ! self::skip_request(),
       'ajax'            => self::server_pageview() && ! self::skip_request() ? admin_url('admin-ajax.php') : '',
       'forms'           => (bool) $s->get('src_elementor'),
-    ]) . ';', 'before');
+    ];
+    /** Le sorgenti aggiungono qui i propri dati per staffetta.js (es. Tutor). */
+    $cfg = apply_filters('staffetta_js_config', $cfg, self::skip_request());
+    wp_add_inline_script('staffetta', 'window.StaffettaCfg = ' . wp_json_encode($cfg) . ';', 'before');
   }
 
   /**

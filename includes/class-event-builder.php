@@ -173,6 +173,47 @@ class Staffetta_Event_Builder
     ], $ctx, (string) get_permalink($course_id));
   }
 
+  /** Prezzo di vendita di un corso Tutor (lo sconto, se c'è, vince). */
+  public static function tutor_course_price(int $course_id): float
+  {
+    if (! function_exists('tutor_utils') || ! method_exists(tutor_utils(), 'get_raw_course_price')) {
+      return 0.0;
+    }
+    $p    = tutor_utils()->get_raw_course_price($course_id);
+    $sale = (float) ($p->sale_price ?? 0);
+    return $sale > 0 ? $sale : (float) ($p->regular_price ?? 0);
+  }
+
+  /**
+   * Eventi del percorso d'acquisto Tutor (ViewContent, AddToCart,
+   * InitiateCheckout, AddPaymentInfo) su uno o più corsi.
+   */
+  public static function tutor_course_event(string $name, string $event_id, array $course_ids, array $ctx, array $extra = [], ?float $value = null): array
+  {
+    $course_ids = array_values(array_unique(array_filter(array_map('intval', $course_ids))));
+    $names      = array_map('get_the_title', $course_ids);
+    if ($value === null) {
+      $value = array_sum(array_map([self::class, 'tutor_course_price'], $course_ids));
+    }
+
+    $user      = wp_get_current_user();
+    $user_data = Staffetta_Identity::user_data([
+      'email'       => $user->ID ? $user->user_email : '',
+      'first_name'  => $user->ID ? $user->first_name : '',
+      'last_name'   => $user->ID ? $user->last_name : '',
+      'external_id' => $user->ID ? 'wp_' . $user->ID : '',
+    ], $ctx);
+
+    return self::base($name, $event_id, $user_data, array_merge([
+      'currency'     => self::tutor_currency(),
+      'value'        => round((float) $value, 2),
+      'content_ids'  => array_map('strval', $course_ids),
+      'content_name' => implode(', ', array_filter($names)),
+      'content_type' => 'product',
+      'num_items'    => count($course_ids),
+    ], $extra), $ctx, $course_ids ? (string) get_permalink($course_ids[0]) : home_url('/'));
+  }
+
   public static function tutor_currency(): string
   {
     $code = function_exists('tutor_utils') ? (string) tutor_utils()->get_option('currency_code', '') : '';

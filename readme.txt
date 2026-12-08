@@ -4,7 +4,7 @@ Tags: conversions api, meta pixel, server-side tracking, woocommerce, tutor lms,
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.3.1
+Stable tag: 0.4.0
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,7 @@ Ad blockers, cookie restrictions and iOS privacy rules mean your Meta Pixel miss
 * Page views, from the browser and from the server (the server copy needs the Pixel turned on)
 * Leads from Elementor 4 forms (Elementor Pro)
 * Purchases from WooCommerce and from Tutor LMS with any gateway, Paddle, Stripe and PayPal included
+* The Tutor LMS buying journey: ViewContent on the course page, AddToCart, InitiateCheckout on the checkout page and AddPaymentInfo when the checkout is sent, each from browser and server with the same event ID
 * Free course enrollments in Tutor LMS, as CompleteRegistration
 
 Each source switches on only when its plugin is active on the site, so nothing fires where it should not.
@@ -36,6 +37,10 @@ A dashboard shows which events were sent, where they came from, which campaigns 
 When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.4.0 =
+* Tutor LMS: ViewContent sulla pagina del corso, AddToCart, InitiateCheckout sulla pagina di checkout e AddPaymentInfo all'invio del pagamento, dal Pixel e dal server con lo stesso event_id (funziona anche con le pagine in cache).
+* Impostazioni: tra le sorgenti c'è la riga "PageView dal browser", accesa quando è acceso il Pixel.
 
 = 0.3.1 =
 * Le sorgenti WooCommerce, Tutor LMS e form di Elementor restano spente, e non si possono accendere, finché il loro plugin non è attivo sul sito.
