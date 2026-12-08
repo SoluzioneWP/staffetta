@@ -4,7 +4,7 @@ Tags: conversions api, meta pixel, server-side tracking, woocommerce, tutor lms,
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.3.0
+Stable tag: 0.3.1
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,6 +27,9 @@ Staffetta passa gli eventi a Meta su due corsie, server e browser, con lo stesso
 * **Evento di test** dalla pagina impostazioni, modalità dry-run, conservazione dei dati configurabile.
 
 == Changelog ==
+
+= 0.3.1 =
+* Le sorgenti WooCommerce, Tutor LMS e form di Elementor restano spente, e non si possono accendere, finché il loro plugin non è attivo sul sito.
 
 = 0.3.0 =
 * Unite le funzioni di Staffetta 0.9: Lead dai form di Elementor 4, PageView dal server con sendBeacon, Pixel con eventi automatici spenti, pagine "Pagine" e "Provenienza (UTM)".

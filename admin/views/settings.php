@@ -110,14 +110,20 @@ $checks = [
 
     <section class="stf-card">
       <h2><?php esc_html_e('Sorgenti di eventi', 'staffetta'); ?></h2>
-      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('src_woocommerce'); ?>" value="1" <?php checked($s['src_woocommerce'], 1); ?>>
-        <span><strong>WooCommerce</strong> — <?php esc_html_e('Purchase quando l’ordine è pagato', 'staffetta'); ?></span></label>
-      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('src_tutor'); ?>" value="1" <?php checked($s['src_tutor'], 1); ?>>
-        <span><strong>Tutor LMS</strong> — <?php esc_html_e('Purchase quando l’ordine è pagato (Paddle, Stripe, PayPal…)', 'staffetta'); ?></span></label>
-      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('tutor_free_enroll'); ?>" value="1" <?php checked($s['tutor_free_enroll'], 1); ?>>
-        <span><strong><?php esc_html_e('Iscrizioni gratuite Tutor', 'staffetta'); ?></strong> — <?php esc_html_e('CompleteRegistration quando qualcuno si iscrive a un corso gratuito', 'staffetta'); ?></span></label>
-      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('src_elementor'); ?>" value="1" <?php checked($s['src_elementor'], 1); ?>>
-        <span><strong><?php esc_html_e('Form di Elementor', 'staffetta'); ?></strong> — <?php esc_html_e('Lead quando un form di Elementor 4 viene inviato con successo, dal server e dal Pixel', 'staffetta'); ?></span></label>
+      <?php
+      $sources = [
+        'src_woocommerce'   => ['WooCommerce', __('Purchase quando l’ordine è pagato', 'staffetta')],
+        'src_tutor'         => ['Tutor LMS', __('Purchase quando l’ordine è pagato (Paddle, Stripe, PayPal…)', 'staffetta')],
+        'tutor_free_enroll' => [__('Iscrizioni gratuite Tutor', 'staffetta'), __('CompleteRegistration quando qualcuno si iscrive a un corso gratuito', 'staffetta')],
+        'src_elementor'     => [__('Form di Elementor', 'staffetta'), __('Lead quando un form di Elementor 4 viene inviato con successo, dal server e dal Pixel', 'staffetta')],
+      ];
+      foreach ($sources as $key => [$title, $desc]) :
+        $on = Staffetta_Settings::source_available($key);
+        ?>
+        <label class="stf-switch<?php echo $on ? '' : ' is-disabled'; ?>"><input type="checkbox" name="<?php echo $name($key); ?>" value="1" <?php checked($on && $s[$key], true); ?> <?php disabled(! $on); ?>>
+          <span><strong><?php echo esc_html($title); ?></strong> — <?php echo esc_html($desc); ?>
+          <?php if (! $on) : ?><em class="stf-off-note"><?php echo esc_html(sprintf(__('%s non è attivo su questo sito: sorgente spenta.', 'staffetta'), Staffetta_Settings::PLUGIN_SOURCES[$key])); ?></em><?php endif; ?></span></label>
+      <?php endforeach; ?>
       <label class="stf-switch"><input type="checkbox" name="<?php echo $name('src_pageview'); ?>" value="1" <?php checked($s['src_pageview'], 1); ?>>
         <span><strong><?php esc_html_e('PageView dal server', 'staffetta'); ?></strong> — <?php esc_html_e('ogni visita parte anche dal server, con lo stesso event_id del Pixel (serve il Pixel attivo)', 'staffetta'); ?></span></label>
     </section>

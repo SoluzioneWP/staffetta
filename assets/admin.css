@@ -194,3 +194,5 @@ a.stf-bars__label:hover { text-decoration: underline; }
 .stf-scroll { overflow-x: auto; }
 .stf-table tfoot th { border-top: 1px solid var(--stf-line); border-bottom: 0; color: var(--stf-ink); padding: 10px; }
 .stf-table tfoot th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.stf-switch.is-disabled strong, .stf-switch.is-disabled span { color: var(--stf-ink-2); }
+.stf-off-note { display: block; font-style: normal; font-size: 12px; margin-top: 2px; }

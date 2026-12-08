@@ -13,7 +13,30 @@ class Staffetta_Settings
   const OLD_OPTION = 'swp_st_settings';
   const API_VERSION = 'v27.0';
 
+  /** Sorgenti che dipendono da un altro plugin: spente finché quel plugin non è attivo. */
+  const PLUGIN_SOURCES = [
+    'src_woocommerce'   => 'WooCommerce',
+    'src_tutor'         => 'Tutor LMS',
+    'tutor_free_enroll' => 'Tutor LMS',
+    'src_elementor'     => 'Elementor Pro',
+  ];
+
   private ?array $cache = null;
+
+  /** Il plugin da cui dipende la sorgente è attivo? Le altre impostazioni sono sempre disponibili. */
+  public static function source_available(string $key): bool
+  {
+    switch (self::PLUGIN_SOURCES[$key] ?? '') {
+      case 'WooCommerce':
+        return class_exists('WooCommerce');
+      case 'Tutor LMS':
+        return Staffetta_Tutor_Collector::available();
+      case 'Elementor Pro':
+        return Staffetta_Elementor_Collector::available();
+      default:
+        return true;
+    }
+  }
 
   public function defaults(): array
   {
@@ -46,9 +69,17 @@ class Staffetta_Settings
     return $this->cache;
   }
 
+  /**
+   * Valore in uso. Una sorgente il cui plugin non è attivo vale sempre 0,
+   * qualunque cosa sia salvata: la scelta salvata torna valida se il plugin
+   * viene riattivato.
+   */
   public function get(string $key)
   {
     $all = $this->all();
+    if (isset(self::PLUGIN_SOURCES[$key]) && ! self::source_available($key)) {
+      return 0;
+    }
     return $all[$key] ?? null;
   }
 
@@ -68,6 +99,10 @@ class Staffetta_Settings
     $out   = $old;
 
     foreach (['enabled', 'dry_run', 'pixel_browser', 'pixel_advanced', 'src_woocommerce', 'src_tutor', 'tutor_free_enroll', 'src_elementor', 'src_pageview'] as $flag) {
+      // Le sorgenti senza il loro plugin non sono nel form: si tiene la scelta salvata.
+      if (isset(self::PLUGIN_SOURCES[$flag]) && ! self::source_available($flag)) {
+        continue;
+      }
       $out[$flag] = empty($input[$flag]) ? 0 : 1;
     }
 
