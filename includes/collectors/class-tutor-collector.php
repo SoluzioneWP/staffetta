@@ -193,7 +193,9 @@ class Staffetta_Tutor_Collector
       $page   = 'course';
       $course = (int) get_queried_object_id();
       $ids    = [$course];
-    } elseif (self::checkout_page_id() && is_page(self::checkout_page_id())) {
+    } elseif (self::checkout_page_id() && is_page(self::checkout_page_id()) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+      // In POST è la pagina che apre il pagamento (es. Paddle) dopo "Paga":
+      // l'InitiateCheckout è già partito, qui non si ripete.
       $page   = 'checkout';
       $direct = (int) ($_GET['course_id'] ?? 0); // phpcs:ignore WordPress.Security.NonceVerification
       $ids    = self::is_course($direct) ? [$direct] : self::cart_course_ids(get_current_user_id());

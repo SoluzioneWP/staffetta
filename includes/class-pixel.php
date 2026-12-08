@@ -69,7 +69,9 @@ class Staffetta_Pixel
   /**
    * Codice base nel <head>. Il PageView ha un event_id che staffetta.js manda
    * anche al server, così Meta tiene un solo PageView. Gli eventi automatici del
-   * Pixel sono spenti: partono solo quelli di Staffetta. "noptimize" impedisce
+   * Pixel sono spenti, compreso il PageView automatico quando una pagina cambia
+   * indirizzo senza ricaricarsi (es. il pagamento Paddle): partono solo quelli
+   * di Staffetta. "noptimize" impedisce
    * ad Autoptimize di accorpare o ritardare lo script.
    */
   public static function print_base(): void
@@ -86,6 +88,7 @@ class Staffetta_Pixel
 <?php if (Staffetta_Consent::required()) : ?>
 fbq('consent','revoke');
 <?php endif; ?>
+fbq.disablePushState=true;
 fbq('set','autoConfig',false,<?php echo wp_json_encode($pixel_id); ?>);
 fbq('init',<?php echo wp_json_encode($pixel_id); ?><?php echo $matching ? ',' . wp_json_encode($matching) : ''; ?>);
 window.StaffettaPV=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'stf-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);

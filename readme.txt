@@ -4,7 +4,7 @@ Tags: conversions api, meta pixel, server-side tracking, woocommerce, tutor lms,
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.4.0
+Stable tag: 0.4.1
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -37,6 +37,10 @@ A dashboard shows which events were sent, where they came from, which campaigns 
 When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.4.1 =
+* Pixel: spento il PageView automatico che Meta manda quando la pagina cambia indirizzo senza ricaricarsi (es. il pagamento Paddle). Così su ogni pagina c'è un solo PageView, quello di Staffetta con il suo event_id.
+* Tutor: la pagina che apre il pagamento dopo "Paga" non ripete l'InitiateCheckout.
 
 = 0.4.0 =
 * Tutor LMS: ViewContent sulla pagina del corso, AddToCart, InitiateCheckout sulla pagina di checkout e AddPaymentInfo all'invio del pagamento, dal Pixel e dal server con lo stesso event_id (funziona anche con le pagine in cache).
