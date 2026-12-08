@@ -8,23 +8,32 @@ Stable tag: 0.3.1
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Eventi di conversione a Meta dal server (Conversions API) e dal browser (Pixel), deduplicati, con dashboard di provenienza ed esito.
+Meta Pixel and Conversions API, passed hand to hand: every key event from browser and server, deduplicated, with a dashboard of results.
 
 == Description ==
 
-Staffetta passa gli eventi a Meta su due corsie, server e browser, con lo stesso event_id: Meta tiene un solo evento e recupera le conversioni perse per ad blocker e restrizioni dei browser.
+Ad blockers, cookie restrictions and iOS privacy rules mean your Meta Pixel misses a growing share of conversions. Staffetta sends each key event on two lanes: from the visitor's browser through the Pixel, and from your server through the Meta Conversions API. Both carry the same event ID, so Meta counts each event once.
 
-* **Sorgenti**: WooCommerce (Purchase), Tutor LMS con qualunque gateway, Paddle compreso (Purchase e iscrizione ai corsi gratuiti come CompleteRegistration), form di Elementor 4 (Lead) e PageView dal server.
-* **Pixel nel browser** (opzionale) con PageView e gli stessi eventi del server, eventi automatici spenti, advanced matching per gli utenti loggati.
-* **PageView dal server** con lo stesso event_id del Pixel, mandato in background dal browser: funziona anche con le pagine in cache.
-* **Pagine e Provenienza**: contatori giornalieri per pagina e per combinazione di UTM, con il tasso di conversione sulle visite.
-* **Match quality**: email, telefono con prefisso internazionale, nome, cognome, città, provincia, CAP, paese, ID cliente (tutti hashati SHA-256), IP, browser, _fbp e _fbc con l'orario reale del clic.
-* **Consenso**: con la WP Consent API attiva, Pixel, cookie di attribuzione ed eventi server partono solo con il consenso della categoria scelta.
-* **Attribuzione**: salva utm_*, fbclid, referrer e pagina d'arrivo (ultimo tocco, funziona anche con la cache di pagina) e li collega a ogni evento.
-* **Affidabilità**: invio in background con Action Scheduler e fino a 3 tentativi per gli errori temporanei di Meta.
-* **Dashboard**: eventi al giorno, esito di Meta, tipi di evento, sorgenti, traffico, campagne con acquisti e valore, qualità del match, errori più frequenti.
-* **Registro eventi** filtrabile con risposta di Meta (fbtrace_id), provenienza, dati di match e payload; pulsante per inviare di nuovo.
-* **Evento di test** dalla pagina impostazioni, modalità dry-run, conservazione dei dati configurabile.
+= What it tracks =
+
+* Page views, from the browser and from the server (the server copy needs the Pixel turned on)
+* Leads from Elementor 4 forms (Elementor Pro)
+* Purchases from WooCommerce and from Tutor LMS with any gateway, Paddle, Stripe and PayPal included
+* Free course enrollments in Tutor LMS, as CompleteRegistration
+
+Each source switches on only when its plugin is active on the site, so nothing fires where it should not.
+
+= Better matching, more attributed results =
+
+Staffetta sends customer data hashed with SHA-256: email, phone with international prefix, name, city, postcode, country and customer ID, plus IP address and browser. It also stores the Facebook click ID when the visitor clicks an ad, with the time of the click, and passes it with later events. Meta can then link more conversions to your ads.
+
+= See what really happens =
+
+A dashboard shows which events were sent, where they came from, which campaigns and UTM sources generated them, and how Meta answered. The Pages and Sources views count events per page and per UTM combination. The event log lets you filter, open any event, read Meta's response and send it again with one click.
+
+= Privacy and reliability =
+
+When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
 
