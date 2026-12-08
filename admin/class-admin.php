@@ -1,0 +1,234 @@
+<?php
+
+if (! defined('ABSPATH')) {
+  exit;
+}
+
+/**
+ * Backend: menu "Staffetta" con Dashboard, Registro eventi e Impostazioni.
+ */
+class Staffetta_Admin
+{
+  const SLUG = 'staffetta';
+  const CAP  = 'manage_options';
+
+  private Staffetta_Settings $settings;
+
+  public function __construct(Staffetta_Settings $settings)
+  {
+    $this->settings = $settings;
+  }
+
+  public function hooks(): void
+  {
+    add_action('admin_menu', [$this, 'menu']);
+    add_action('admin_init', [$this, 'register']);
+    add_action('admin_enqueue_scripts', [$this, 'assets']);
+    add_action('admin_post_staffetta_test_event', [$this, 'action_test_event']);
+    add_action('admin_post_staffetta_resend', [$this, 'action_resend']);
+    add_action('admin_post_staffetta_purge', [$this, 'action_purge']);
+    add_filter('plugin_action_links_' . plugin_basename(STAFFETTA_FILE), [$this, 'action_links']);
+  }
+
+  public function menu(): void
+  {
+    $icon = 'data:image/svg+xml;base64,' . base64_encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill="black" d="M3 14.5 12.5 5l2.5 2.5L5.5 17H3v-2.5Zm11-11 1.2-1.2a1 1 0 0 1 1.4 0l1.1 1.1a1 1 0 0 1 0 1.4L16.5 6 14 3.5Z"/></svg>');
+
+    add_menu_page(__('Staffetta', 'staffetta'), __('Staffetta', 'staffetta'), self::CAP, self::SLUG, [$this, 'page_dashboard'], $icon, 58);
+    add_submenu_page(self::SLUG, __('Dashboard', 'staffetta'), __('Dashboard', 'staffetta'), self::CAP, self::SLUG, [$this, 'page_dashboard']);
+    add_submenu_page(self::SLUG, __('Registro eventi', 'staffetta'), __('Registro eventi', 'staffetta'), self::CAP, self::SLUG . '-events', [$this, 'page_events']);
+    add_submenu_page(self::SLUG, __('Impostazioni', 'staffetta'), __('Impostazioni', 'staffetta'), self::CAP, self::SLUG . '-settings', [$this, 'page_settings']);
+  }
+
+  public function register(): void
+  {
+    register_setting(self::SLUG . '-settings', Staffetta_Settings::OPTION, [
+      'sanitize_callback' => [$this->settings, 'sanitize'],
+    ]);
+  }
+
+  public function action_links(array $links): array
+  {
+    array_unshift($links, '<a href="' . esc_url(admin_url('admin.php?page=' . self::SLUG . '-settings')) . '">' . esc_html__('Impostazioni', 'staffetta') . '</a>');
+    return $links;
+  }
+
+  public function assets(string $hook): void
+  {
+    if (strpos($hook, self::SLUG) === false) {
+      return;
+    }
+    wp_enqueue_style('staffetta-admin', STAFFETTA_URL . 'assets/admin.css', [], STAFFETTA_VERSION);
+  }
+
+  // ── Pagine ───────────────────────────────────────────────────────────────
+
+  public function page_dashboard(): void
+  {
+    if (! current_user_can(self::CAP)) {
+      return;
+    }
+    $days  = $this->period();
+    $stats = Staffetta_Events::stats($days);
+    $recent = Staffetta_Events::query([], 1, 8)['rows'];
+    $this->render('dashboard', compact('days', 'stats', 'recent'));
+  }
+
+  public function page_events(): void
+  {
+    if (! current_user_can(self::CAP)) {
+      return;
+    }
+    $filters = [
+      'days'       => $this->period(),
+      'event_name' => sanitize_text_field(wp_unslash($_GET['event_name'] ?? '')),
+      'status'     => sanitize_key(wp_unslash($_GET['status'] ?? '')),
+      'source'     => sanitize_key(wp_unslash($_GET['source'] ?? '')),
+      'channel'    => sanitize_key(wp_unslash($_GET['channel'] ?? '')),
+      'campaign'   => sanitize_text_field(wp_unslash($_GET['campaign'] ?? '')),
+      'search'     => sanitize_text_field(wp_unslash($_GET['s'] ?? '')),
+    ];
+    $paged  = max(1, (int) ($_GET['paged'] ?? 1));
+    $result = Staffetta_Events::query($filters, $paged, 30);
+    $this->render('events', compact('filters', 'paged', 'result'));
+  }
+
+  public function page_settings(): void
+  {
+    if (! current_user_can(self::CAP)) {
+      return;
+    }
+    $s = $this->settings->all();
+    $this->render('settings', compact('s'));
+  }
+
+  private function render(string $view, array $vars): void
+  {
+    $vars['settings'] = $this->settings;
+    extract($vars, EXTR_SKIP); // phpcs:ignore WordPress.PHP.DontExtract
+    echo '<div class="wrap stf">';
+    require STAFFETTA_PATH . 'admin/views/header.php';
+    require STAFFETTA_PATH . 'admin/views/' . $view . '.php';
+    echo '</div>';
+  }
+
+  private function period(): int
+  {
+    $days = (int) ($_GET['days'] ?? 30);
+    return in_array($days, [1, 7, 30, 90, 365], true) ? $days : 30;
+  }
+
+  // ── Azioni ───────────────────────────────────────────────────────────────
+
+  public function action_test_event(): void
+  {
+    $this->guard('staffetta_test_event');
+
+    if ((string) $this->settings->get('test_event_code') === '') {
+      $this->back('settings', ['stf_notice' => 'test_code_missing']);
+    }
+
+    $ctx   = Staffetta_Identity::capture();
+    $ctx['consent'] = 1; // test esplicito dell'amministratore
+    $event = Staffetta_Event_Builder::test($ctx);
+    $id    = Staffetta_Events::insert(Staffetta_Dispatcher::row($event, 'test', $ctx, __('Evento di test', 'staffetta'), 'server', 'queued'));
+    Staffetta_Dispatcher::send($id);
+
+    $row = Staffetta_Events::get($id);
+    $this->back('settings', ['stf_notice' => ($row && $row->status === 'sent') ? 'test_ok' : 'test_error', 'stf_event' => $id]);
+  }
+
+  public function action_resend(): void
+  {
+    $this->guard('staffetta_resend');
+    $id = (int) ($_POST['id'] ?? 0);
+    Staffetta_Dispatcher::resend($id);
+    $row = Staffetta_Events::get($id);
+    $this->back('events', ['stf_notice' => ($row && $row->status === 'sent') ? 'resend_ok' : 'resend_error', 'stf_event' => $id]);
+  }
+
+  public function action_purge(): void
+  {
+    $this->guard('staffetta_purge');
+    global $wpdb;
+    $wpdb->query('TRUNCATE TABLE ' . Staffetta_Events::table()); // phpcs:ignore
+    $this->back('settings', ['stf_notice' => 'purged']);
+  }
+
+  private function guard(string $action): void
+  {
+    if (! current_user_can(self::CAP)) {
+      wp_die(esc_html__('Permessi insufficienti.', 'staffetta'), 403);
+    }
+    check_admin_referer($action);
+  }
+
+  private function back(string $page, array $args): void
+  {
+    $slug = $page === 'settings' ? self::SLUG . '-settings' : ($page === 'events' ? self::SLUG . '-events' : self::SLUG);
+    wp_safe_redirect(add_query_arg($args, admin_url('admin.php?page=' . $slug)));
+    exit;
+  }
+
+  // ── Helper per le viste ──────────────────────────────────────────────────
+
+  public static function status_badge(string $status): string
+  {
+    $label = Staffetta_Events::STATUSES[$status] ?? $status;
+    $icons = [
+      'sent' => '✓', 'browser' => '✓', 'error' => '✕', 'retrying' => '↻',
+      'queued' => '…', 'dry_run' => '○', 'no_consent' => '⦸',
+    ];
+    return sprintf(
+      '<span class="stf-badge stf-badge--%s"><span aria-hidden="true">%s</span> %s</span>',
+      esc_attr($status),
+      esc_html($icons[$status] ?? '•'),
+      esc_html($label)
+    );
+  }
+
+  public static function source_label(string $source, string $channel = ''): string
+  {
+    $label = Staffetta_Events::SOURCES[$source] ?? ($source ?: '—');
+    if ($channel !== '') {
+      $label .= ' · ' . ($channel === 'browser' ? 'Pixel' : 'Server');
+    }
+    return $label;
+  }
+
+  public static function campaign_label(object $row): string
+  {
+    if ($row->utm_campaign !== '') {
+      return $row->utm_campaign;
+    }
+    if ((int) $row->has_fbclid === 1) {
+      return __('Annuncio Meta (senza utm)', 'staffetta');
+    }
+    if ($row->referrer !== '') {
+      return $row->referrer;
+    }
+    return __('Diretto / sconosciuto', 'staffetta');
+  }
+
+  public static function local_time(?string $gmt, string $format = 'd/m/Y H:i'): string
+  {
+    if (! $gmt) {
+      return '—';
+    }
+    return wp_date($format, strtotime($gmt . ' UTC'));
+  }
+
+  public static function money($value, string $currency): string
+  {
+    if ($value === null || $value === '') {
+      return '—';
+    }
+    return number_format_i18n((float) $value, 2) . ($currency !== '' ? ' ' . $currency : '');
+  }
+
+  public static function url(string $page, array $args = []): string
+  {
+    $slug = $page === 'dashboard' ? self::SLUG : self::SLUG . '-' . $page;
+    return add_query_arg($args, admin_url('admin.php?page=' . $slug));
+  }
+}
