@@ -187,8 +187,16 @@
     tutorPage();
   }
 
-  if (hasConsent()) {
-    grant();
+  // Se wp-consent-api.js non è ancora caricato, wp_has_consent non esiste:
+  // si riprova a DOMContentLoaded e a load prima di aspettare il clic sul banner.
+  function checkConsent() {
+    if (!granted && hasConsent()) grant();
+  }
+
+  checkConsent();
+  if (!granted && cfg.consentRequired && typeof window.wp_has_consent !== 'function') {
+    document.addEventListener('DOMContentLoaded', checkConsent);
+    window.addEventListener('load', checkConsent);
   }
 
   document.addEventListener('wp_listen_for_consent_change', function (e) {

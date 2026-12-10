@@ -18,6 +18,11 @@ class Staffetta_Pixel
     add_action('wp_head', [self::class, 'print_base'], 1);
     add_action('wp_footer', [self::class, 'print_queue'], 20);
     add_action('wp_enqueue_scripts', [self::class, 'enqueue']);
+    // Prima della stampa degli script del footer (priorità 20).
+    add_action('wp_footer', [self::class, 'consent_dependency'], 1);
+    // Complianz non deve bloccare il codice base: Staffetta lo tiene già in pausa
+    // (fbq consent revoke) e lo sblocca da sola al consenso.
+    add_filter('cmplz_whitelisted_script_tags', [self::class, 'complianz_whitelist']);
     // Autoptimize non deve accorpare né ritardare gli script di Staffetta.
     add_filter('autoptimize_filter_js_exclude', static fn($list) => trim((string) $list . ', staffetta.js, StaffettaCfg', ', '));
   }
@@ -64,6 +69,42 @@ class Staffetta_Pixel
     /** Le sorgenti aggiungono qui i propri dati per staffetta.js (es. Tutor). */
     $cfg = apply_filters('staffetta_js_config', $cfg, self::skip_request());
     wp_add_inline_script('staffetta', 'window.StaffettaCfg = ' . wp_json_encode($cfg) . ';', 'before');
+  }
+
+  /**
+   * staffetta.js legge subito il consenso con wp_has_consent(), quindi deve
+   * arrivare dopo wp-consent-api.js. La WP Consent API si accoda a priorità
+   * PHP_INT_MAX - 100, dopo Staffetta: la dipendenza si aggiunge qui, quando
+   * tutti e due gli script sono registrati e il footer non è ancora stampato.
+   * Solo se lo script c'è: una dipendenza mancante farebbe saltare staffetta.js.
+   */
+  public static function consent_dependency(): void
+  {
+    if (! Staffetta_Consent::required()) {
+      return;
+    }
+    $scripts = wp_scripts();
+    if (! isset($scripts->registered['staffetta'], $scripts->registered['wp-consent-api']) || in_array('staffetta', $scripts->done, true)) {
+      return;
+    }
+    $deps = &$scripts->registered['staffetta']->deps;
+    if (! in_array('wp-consent-api', $deps, true)) {
+      $deps[] = 'wp-consent-api';
+    }
+  }
+
+  /**
+   * Complianz confronta il testo dello script: "window.StaffettaPV" c'è solo
+   * nel codice base di Staffetta. Senza il controllo del consenso di Staffetta
+   * il blocco di Complianz resta, perché è l'unico a proteggere il Pixel.
+   */
+  public static function complianz_whitelist($tags)
+  {
+    if (! is_array($tags) || ! Staffetta_Consent::required()) {
+      return $tags;
+    }
+    $tags[] = 'window.StaffettaPV';
+    return $tags;
   }
 
   /**

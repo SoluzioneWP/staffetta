@@ -4,7 +4,7 @@ Tags: conversions api, meta pixel, server-side tracking, woocommerce, tutor lms,
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.4.1
+Stable tag: 0.4.2
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -37,6 +37,10 @@ A dashboard shows which events were sent, where they came from, which campaigns 
 When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.4.2 =
+* Consenso: staffetta.js si carica dopo lo script della WP Consent API e, se non lo trova ancora, ricontrolla il consenso a pagina caricata. Prima, dalla seconda pagina dopo "Accetta", il Pixel restava in pausa.
+* Complianz: il codice base del Pixel non viene più bloccato quando Staffetta controlla il consenso (lo mette già in pausa e lo sblocca da sola). Prima, al clic su "Accetta", il Pixel poteva restare in pausa.
 
 = 0.4.1 =
 * Pixel: spento il PageView automatico che Meta manda quando la pagina cambia indirizzo senza ricaricarsi (es. il pagamento Paddle). Così su ogni pagina c'è un solo PageView, quello di Staffetta con il suo event_id.
