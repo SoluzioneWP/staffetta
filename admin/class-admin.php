@@ -314,6 +314,13 @@ class Staffetta_Admin
     $names = array_map(static fn($g) => (string) $g->event_name, $group);
     $meta  = array_values(array_filter($names, static fn($n) => array_key_exists($n, self::PAIRS)));
     $ga    = array_values(array_diff($names, $meta));
+    // Solo righe GA4 (es. Meta senza consenso): l'evento Meta della stessa azione si ricava dalle coppie.
+    if (! $meta && $ga) {
+      $pair = array_search($ga[0], self::PAIRS, true);
+      if ($pair !== false) {
+        $meta = [$pair];
+      }
+    }
     $first = $meta[0] ?? $ga[0] ?? '';
     $ga4   = $meta ? self::PAIRS[$meta[0]] : ($ga[0] ?? null);
 

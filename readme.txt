@@ -4,7 +4,7 @@ Tags: conversions api, meta pixel, google analytics 4, server-side tracking, woo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.3
+Stable tag: 0.5.4
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,9 @@ A dashboard shows which events were sent, where they came from, which campaigns 
 When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.5.4 =
+* Registro eventi: quando di un'azione c'è solo la riga GA4 (es. visitatore senza consenso marketing), Meta · server e Meta · browser ora dicono "Non partito" invece di "Non previsto": view_item, begin_checkout e gli altri eventi GA4 hanno un evento Meta corrispondente.
 
 = 0.5.3 =
 * Nel registro ora ci sono anche PageView del Pixel e page_view di GA4 dal browser, con lo stesso event_id del PageView del server. Arrivano con la chiamata staf_pageview che c'era già: nessuna richiesta in più.
