@@ -16,8 +16,10 @@
  *   begin_checkout e add_payment_info con gtag() (Tutor LMS e WooCommerce),
  *   con il consenso della categoria scelta per GA4. purchase e refund partono
  *   dal server (Measurement Protocol).
- * - Dice al registro di Staffetta quali eventi ha passato al Pixel e a gtag
- *   (tranne PageView e page_view), con lo stesso event_id dell'evento server.
+ * - Dice al registro di Staffetta quali eventi ha passato al Pixel e a gtag,
+ *   con lo stesso event_id dell'evento server, e se la richiesta a Meta o a
+ *   Google è uscita davvero dal browser (vista tra le richieste di rete della
+ *   pagina). PageView e page_view viaggiano con la chiamata staf_pageview.
  * - Con la WP Consent API attiva fa tutto questo solo dopo il consenso.
  */
 (function () {
@@ -68,9 +70,10 @@
    * Registro di Staffetta: il Pixel e gtag mandano gli eventi dal browser,
    * il server non li vede. Glielo si dice in background, senza aspettare.
    */
-  function logBrowser(channel, name, id, params, source, consent) {
+  function logBrowser(channel, name, id, params, source, consent, delivery) {
     if (!cfg.log || !navigator.sendBeacon || !id) return;
     var data = new FormData();
+    data.append('staf_delivery', delivery || 'unconfirmed');
     data.append('action', 'staf_browser_log');
     data.append('staf_channel', channel);
     data.append('staf_name', name);
@@ -80,6 +83,82 @@
     data.append('staf_params', JSON.stringify(params || {}).slice(0, 8000));
     data.append('referrer', location.href);
     navigator.sendBeacon(cfg.log, data);
+  }
+
+  // ── La richiesta è uscita? ─────────────────────────────────────────────────
+  // Il Pixel e gtag non dicono se la richiesta è partita. Il browser sì: ogni
+  // richiesta della pagina finisce tra le "resource" di Performance, anche
+  // quelle verso facebook.com/tr e /g/collect di Google.
+  var perf = window.performance && typeof performance.getEntriesByType === 'function' ? performance : null;
+  if (perf && typeof perf.setResourceTimingBufferSize === 'function') {
+    try { perf.setResourceTimingBufferSize(500); } catch (e) { /* niente */ }
+  }
+
+  function now() {
+    return perf && typeof perf.now === 'function' ? perf.now() : 0;
+  }
+
+  function netSeen(test) {
+    if (!perf) return false;
+    var list = perf.getEntriesByType('resource');
+    for (var i = list.length - 1; i >= 0; i--) if (test(list[i])) return true;
+    return false;
+  }
+
+  var netPending = [];
+
+  /** Aspetta la richiesta fino a ms millisecondi; se la pagina si chiude, risponde subito. */
+  function netWait(test, ms, done) {
+    var end = Date.now() + ms;
+    var finished = false;
+    var timer = null;
+    function finish(ok) {
+      if (finished) return;
+      finished = true;
+      if (timer) clearInterval(timer);
+      var i = netPending.indexOf(check);
+      if (i !== -1) netPending.splice(i, 1);
+      done(ok);
+    }
+    function check(force) {
+      if (netSeen(test)) finish(true);
+      else if (force === true || Date.now() > end) finish(false);
+    }
+    netPending.push(check);
+    timer = setInterval(check, 300);
+    check();
+  }
+
+  function netFlush() {
+    netPending.slice().forEach(function (check) { check(true); });
+  }
+  window.addEventListener('pagehide', netFlush);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') netFlush();
+  });
+
+  /** Richiesta del Pixel: con l'event_id, o con il nome dell'evento dopo t0. */
+  function pxTest(name, id, t0) {
+    return function (e) {
+      var u = e.name || '';
+      if (u.indexOf('facebook.com/tr') === -1) return false;
+      return u.indexOf('eid=' + encodeURIComponent(id)) !== -1 ||
+        (u.indexOf('ev=' + name + '&') !== -1 && e.startTime >= t0);
+    };
+  }
+
+  /**
+   * Richiesta di GA4 (/g/collect con l'ID di misurazione): con il nome
+   * dell'evento nell'indirizzo o, se gtag ne ha messi più insieme, partita
+   * dopo t0. Con t0 = 0 serve il nome.
+   */
+  function gaTest(name, t0) {
+    return function (e) {
+      var u = e.name || '';
+      if (u.indexOf('/g/collect') === -1 || !ga || u.indexOf('tid=' + ga.id) === -1) return false;
+      return u.indexOf('&en=' + name + '&') !== -1 || u.slice(-(name.length + 4)) === '&en=' + name ||
+        (t0 > 0 && e.startTime >= t0);
+    };
   }
 
   function capture() {
@@ -123,13 +202,39 @@
   function sendPageView() {
     if (pvSent || !cfg.ajax || !window.StaffettaPV || !navigator.sendBeacon) return;
     pvSent = true;
-    var data = new FormData();
-    data.append('action', 'staf_pageview');
-    data.append('staf_event_id', window.StaffettaPV);
-    data.append('staf_fbp', getCookie('_fbp'));
-    data.append('staf_fbc', getCookie('_fbc'));
-    data.append('referrer', location.href);
-    navigator.sendBeacon(cfg.ajax, data);
+    var id = window.StaffettaPV;
+    var t0 = now();
+    // null = non si aspetta niente; '' = in attesa.
+    var px = cfg.pixel && typeof window.fbq === 'function' ? '' : null;
+    var gs = ga ? '' : null;
+    var sent = false;
+
+    // Il PageView del server parte quando si sa se Pixel e GA4 sono usciti
+    // (al massimo 5 secondi, o subito se la pagina si chiude).
+    function send() {
+      if (sent || px === '' || gs === '') return;
+      sent = true;
+      var data = new FormData();
+      data.append('action', 'staf_pageview');
+      data.append('staf_event_id', id);
+      data.append('staf_fbp', getCookie('_fbp'));
+      data.append('staf_fbc', getCookie('_fbc'));
+      data.append('staf_px', px || '');
+      data.append('staf_ga', gs || '');
+      data.append('staf_ga_consent', gaGranted ? '1' : '0');
+      data.append('referrer', location.href);
+      navigator.sendBeacon(cfg.ajax, data);
+    }
+
+    if (px === '') {
+      netWait(pxTest('PageView', id, t0), 5000, function (ok) { px = ok ? 'seen' : 'unconfirmed'; send(); });
+    }
+    if (gs === '') {
+      // page_view parte da gtag('config'): se il tag non è di Staffetta e non
+      // si vede, non si sa se sul sito c'è, quindi niente riga.
+      netWait(gaTest('page_view', 0), 5000, function (ok) { gs = ok ? 'seen' : (ga.load ? 'unconfirmed' : null); send(); });
+    }
+    send();
   }
 
   // ── Google Analytics 4 ────────────────────────────────────────────────────
@@ -150,10 +255,26 @@
    * insieme al consenso): gli eventi aspettano gtag() fino a 15 secondi.
    */
   function gaSend(entry) {
-    window.gtag('event', entry.name, entry.params);
+    var t0 = now();
+    var start = Date.now();
+    var timeout = 3000;
+    var confirmed = false;
+    var params = {};
     var p = {};
-    for (var k in entry.params) if (k !== 'send_to' && Object.prototype.hasOwnProperty.call(entry.params, k)) p[k] = entry.params[k];
-    logBrowser('ga4_web', entry.name, entry.id, p, ga.platform === 'woo' ? 'woocommerce' : ga.platform, gaGranted);
+    for (var k in entry.params) {
+      if (!Object.prototype.hasOwnProperty.call(entry.params, k)) continue;
+      params[k] = entry.params[k];
+      if (k !== 'send_to') p[k] = entry.params[k];
+    }
+    // gtag chiama event_callback quando ha mandato l'evento, oppure allo
+    // scadere di event_timeout: conta solo se arriva prima.
+    params.event_callback = function () { if (Date.now() - start < timeout - 100) confirmed = true; };
+    params.event_timeout = timeout;
+    window.gtag('event', entry.name, params);
+    netWait(gaTest(entry.name, t0), 5000, function (ok) {
+      logBrowser('ga4_web', entry.name, entry.id, p, ga.platform === 'woo' ? 'woocommerce' : ga.platform, gaGranted,
+        ok ? 'seen' : (confirmed ? 'callback' : 'unconfirmed'));
+    });
   }
 
   function gaFlush() {
@@ -305,8 +426,11 @@
 
   function track(name, data, id, source) {
     if (cfg.pixel && typeof window.fbq === 'function') {
+      var t0 = now();
       window.fbq('track', name, data || {}, { eventID: id });
-      logBrowser('browser', name, id, data, source || 'tutor', true);
+      netWait(pxTest(name, id, t0), 5000, function (ok) {
+        logBrowser('browser', name, id, data, source || 'tutor', true, ok ? 'seen' : 'unconfirmed');
+      });
     }
   }
 
@@ -436,8 +560,7 @@
     ids.delete(e.target);
     if (!id || (e.detail && e.detail.agentInvoked)) return;
     if (cfg.pixel && typeof window.fbq === 'function') {
-      window.fbq('track', 'Lead', {}, { eventID: id });
-      logBrowser('browser', 'Lead', id, {}, 'elementor', true);
+      track('Lead', {}, id, 'elementor');
     }
   });
 })();

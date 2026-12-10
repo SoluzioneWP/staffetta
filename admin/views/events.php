@@ -122,11 +122,15 @@ $periods = [1 => __('Ultime 24 ore', 'staffetta'), 7 => __('Ultimi 7 giorni', 's
         <span class="stf-log__value"><?php echo esc_html(Staffetta_Admin::money($first->value, $first->currency)); ?></span>
         <span class="stf-dest">
           <?php foreach (array_keys(Staffetta_Events::CHANNELS) as $ch) :
-            $g = $by_channel[$ch] ?? null; ?>
-            <span class="stf-dest__chip stf-dest__chip--<?php echo esc_attr($g ? $g->status : 'none'); ?>"
-              title="<?php echo esc_attr(Staffetta_Admin::channel_label($ch, true) . ': ' . ($g ? Staffetta_Admin::status_label($g->status, $ch) . ' · ' . Staffetta_Admin::response_label($g) : __('non partito', 'staffetta'))); ?>">
+            $g    = $by_channel[$ch] ?? null;
+            $miss = $g ? null : Staffetta_Admin::missing($ch, $group);
+            $cls  = $g ? $g->status : $miss[0];
+            $icon = $g ? (['sent' => '✓', 'browser' => '↗', 'unconfirmed' => '?', 'error' => '✕', 'retrying' => '↻', 'queued' => '…', 'dry_run' => '○', 'no_consent' => '⦸'][$g->status] ?? '•')
+              : (['implied' => '↗', 'na' => '·', 'off' => '○', 'none' => '–'][$miss[0]]); ?>
+            <span class="stf-dest__chip stf-dest__chip--<?php echo esc_attr($cls); ?>"
+              title="<?php echo esc_attr(Staffetta_Admin::channel_label($ch, true) . ': ' . ($g ? Staffetta_Admin::status_label($g->status, $ch) . ' · ' . Staffetta_Admin::response_label($g) : $miss[1])); ?>">
               <?php echo esc_html(Staffetta_Admin::channel_label($ch)); ?>
-              <b aria-hidden="true"><?php echo esc_html($g ? (['sent' => '✓', 'browser' => '↗', 'error' => '✕', 'retrying' => '↻', 'queued' => '…', 'dry_run' => '○', 'no_consent' => '⦸'][$g->status] ?? '•') : '–'); ?></b>
+              <b aria-hidden="true"><?php echo esc_html($icon); ?></b>
             </span>
           <?php endforeach; ?>
         </span>
@@ -149,10 +153,14 @@ $periods = [1 => __('Ultime 24 ore', 'staffetta'), 7 => __('Ultimi 7 giorni', 's
             <tbody>
               <?php foreach (Staffetta_Events::CHANNELS as $ch => $c) :
                 $rows_ch = array_values(array_filter($group, static fn($g) => $g->channel === $ch));
-                if (! $rows_ch) : ?>
-                  <tr class="stf-dest-table__none">
+                if (! $rows_ch) :
+                  [$state, $why] = Staffetta_Admin::missing($ch, $group);
+                  $labels        = ['implied' => __('Partito dal browser', 'staffetta'), 'na' => __('Non previsto', 'staffetta'), 'off' => __('Spento', 'staffetta'), 'none' => __('Non partito', 'staffetta')]; ?>
+                  <tr class="stf-dest-table__none stf-dest-table__none--<?php echo esc_attr($state); ?>">
                     <td><?php echo esc_html(Staffetta_Admin::channel_label($ch, true)); ?></td>
-                    <td colspan="5"><?php esc_html_e('Non partito per questa azione', 'staffetta'); ?></td>
+                    <td><?php echo esc_html($state === 'implied' ? (str_starts_with($ch, 'ga4') ? 'page_view' : 'PageView') : '—'); ?></td>
+                    <td><span class="stf-badge stf-badge--<?php echo esc_attr($state === 'implied' ? 'browser' : 'muted'); ?>"><span aria-hidden="true"><?php echo esc_html(['implied' => '↗', 'na' => '·', 'off' => '○', 'none' => '–'][$state]); ?></span> <?php echo esc_html($labels[$state]); ?></span></td>
+                    <td colspan="3"><?php echo esc_html($why); ?></td>
                   </tr>
                 <?php endif;
                 foreach ($rows_ch as $g) : ?>

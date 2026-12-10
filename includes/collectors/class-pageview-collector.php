@@ -49,6 +49,7 @@ class Staffetta_Pageview_Collector
         'staf_fbc' => Staffetta_Identity::post('staf_fbc'),
       ]);
       $event = Staffetta_Event_Builder::pageview(Staffetta_Identity::post('staf_event_id'), $ctx);
+      self::record_browser($event['event_id'] ?? '', $ctx, $url);
 
       // Il browser non aspetta Meta.
       if (function_exists('fastcgi_finish_request')) {
@@ -57,6 +58,29 @@ class Staffetta_Pageview_Collector
       Staffetta_Dispatcher::track($event, 'pageview', $ctx, '', false);
     }
     exit;
+  }
+
+  /**
+   * Il browser dice anche se il PageView del Pixel e la page_view di GA4 sono
+   * usciti (stessa chiamata, nessuna richiesta in più): finiscono nel registro
+   * con lo stesso event_id del PageView del server.
+   */
+  private static function record_browser(string $event_id, array $ctx, string $url): void
+  {
+    if ($event_id === '') {
+      return;
+    }
+    $px = Staffetta_Identity::post('staf_px');
+    if ($px !== '' && Staffetta_Pixel::active() && ! Staffetta_Events::exists($event_id, 'browser')) {
+      $event = ['event_name' => 'PageView', 'event_id' => $event_id, 'event_source_url' => $url, 'custom_data' => [], 'user_data' => []];
+      Staffetta_Browser_Log::record($event, 'pageview', $ctx, '', 'browser', $px);
+    }
+    $ga = Staffetta_Identity::post('staf_ga');
+    if ($ga !== '' && Staffetta_GA4::browser_active() && ! Staffetta_Events::exists($event_id, 'ga4_web')) {
+      $event = ['event_name' => 'page_view', 'event_id' => $event_id, 'event_source_url' => $url, 'custom_data' => [], 'user_data' => [],
+        'consent' => Staffetta_Identity::post('staf_ga_consent') === '1' ? 'granted' : 'denied'];
+      Staffetta_Browser_Log::record($event, 'pageview', $ctx, '', 'ga4_web', $ga);
+    }
   }
 
   /**

@@ -209,7 +209,7 @@ class Staffetta_Admin
   {
     $label = self::status_label($status, $channel);
     $icons = [
-      'sent' => '✓', 'browser' => '↗', 'error' => '✕', 'retrying' => '↻',
+      'sent' => '✓', 'browser' => '↗', 'unconfirmed' => '?', 'error' => '✕', 'retrying' => '↻',
       'queued' => '…', 'dry_run' => '○', 'no_consent' => '⦸',
     ];
     return sprintf(
@@ -227,7 +227,10 @@ class Staffetta_Admin
       return __('Accettato da GA4', 'staffetta');
     }
     if ($status === 'browser') {
-      return $channel === 'ga4_web' ? __('Passato a gtag', 'staffetta') : __('Passato al Pixel', 'staffetta');
+      return $channel === 'ga4_web' ? __('Partito da gtag', 'staffetta') : __('Partito dal Pixel', 'staffetta');
+    }
+    if ($status === 'unconfirmed') {
+      return __('Richiesta non vista', 'staffetta');
     }
     return Staffetta_Events::STATUSES[$status] ?? $status;
   }
@@ -246,13 +249,27 @@ class Staffetta_Admin
   public static function response_label(object $r): string
   {
     if (in_array($r->channel, ['browser', 'ga4_web'], true)) {
-      if ($r->channel === 'ga4_web') {
-        $payload = json_decode((string) $r->payload, true);
-        if (($payload['consent'] ?? '') === 'denied') {
-          return __('Nessuna risposta al server · senza consenso: GA4 lo riceve senza cookie', 'staffetta');
-        }
+      $payload  = json_decode((string) $r->payload, true);
+      $delivery = is_array($payload) ? (string) ($payload['delivery'] ?? '') : '';
+      $parts    = [];
+      if ($delivery === 'seen') {
+        $parts[] = $r->channel === 'ga4_web'
+          ? __('Richiesta a Google uscita dal browser (vista tra le richieste della pagina)', 'staffetta')
+          : __('Richiesta a Meta uscita dal browser (vista tra le richieste della pagina)', 'staffetta');
+      } elseif ($delivery === 'callback') {
+        $parts[] = __('Confermato da gtag (event_callback)', 'staffetta');
+      } elseif ($delivery === 'unconfirmed') {
+        $parts[] = $r->channel === 'ga4_web'
+          ? __('Passato a gtag ma nessuna richiesta vista: bloccata (es. ad blocker) o pagina chiusa subito', 'staffetta')
+          : __('Passato al Pixel ma nessuna richiesta vista: bloccata (es. ad blocker) o pagina chiusa subito', 'staffetta');
+      } else {
+        $parts[] = __('Passato dal browser (registrato prima della 0.5.3, senza controllo della richiesta)', 'staffetta');
       }
-      return __('Nessuna risposta al server: parte dal browser del visitatore', 'staffetta');
+      if ($r->channel === 'ga4_web' && is_array($payload) && ($payload['consent'] ?? '') === 'denied') {
+        $parts[] = __('senza consenso: GA4 lo riceve senza cookie', 'staffetta');
+      }
+      $parts[] = __('la risposta di Meta/Google arriva al browser, non al server', 'staffetta');
+      return implode(' · ', $parts);
     }
     if (in_array($r->status, ['dry_run', 'no_consent', 'queued'], true) && ! $r->http_code) {
       return $r->status === 'queued' ? __('In attesa di invio', 'staffetta') : __('Non inviato', 'staffetta');
@@ -269,6 +286,73 @@ class Staffetta_Admin
       $parts[] = $r->error_message;
     }
     return $parts ? implode(' · ', $parts) : '—';
+  }
+
+  /** Nomi Meta e GA4 della stessa azione (null = nessun evento corrispondente). */
+  const PAIRS = [
+    'PageView'             => 'page_view',
+    'ViewContent'          => 'view_item',
+    'AddToCart'            => 'add_to_cart',
+    'InitiateCheckout'     => 'begin_checkout',
+    'AddPaymentInfo'       => 'add_payment_info',
+    'Purchase'             => 'purchase',
+    'Lead'                 => null,
+    'CompleteRegistration' => null,
+  ];
+
+  /**
+   * Destinazione senza riga nel registro: perché. Restituisce [stato, testo]:
+   * - "implied": è partita dal browser ma non si registra (le visite);
+   * - "na": per questo evento la destinazione non è prevista;
+   * - "off": il canale è spento nelle impostazioni;
+   * - "none": doveva partire e non risulta.
+   *
+   * @param object[] $group righe della stessa azione
+   */
+  public static function missing(string $channel, array $group): array
+  {
+    $names = array_map(static fn($g) => (string) $g->event_name, $group);
+    $meta  = array_values(array_filter($names, static fn($n) => array_key_exists($n, self::PAIRS)));
+    $ga    = array_values(array_diff($names, $meta));
+    $first = $meta[0] ?? $ga[0] ?? '';
+    $ga4   = $meta ? self::PAIRS[$meta[0]] : ($ga[0] ?? null);
+
+    if ($first === 'PageView') {
+      if ($channel === 'browser') {
+        return ['implied', __('Riga del browser assente: visita registrata prima della 0.5.3, oppure pagina chiusa prima che Staffetta lo dicesse al server. Il Pixel manda il PageView con lo stesso event_id.', 'staffetta')];
+      }
+      if ($channel === 'ga4_web') {
+        if (! Staffetta_GA4::browser_active()) {
+          return ['off', __('GA4 spento nelle impostazioni', 'staffetta')];
+        }
+        return Staffetta_Plugin::instance()->settings->get('ga4_load_tag')
+          ? ['implied', __('Riga del browser assente: visita registrata prima della 0.5.3, oppure pagina chiusa subito. Il tag GA4 di Staffetta manda page_view a ogni pagina.', 'staffetta')]
+          : ['implied', __('page_view lo manda il tag GA4 del sito (Site Kit, tema), se presente: Staffetta lo registra solo se vede la richiesta.', 'staffetta')];
+      }
+    }
+
+    if ($channel === Staffetta_GA4::CHANNEL && ! in_array($ga4, ['purchase', 'refund'], true)) {
+      return ['na', __('Non previsto: GA4 dal server manda solo purchase e refund', 'staffetta')];
+    }
+    if (in_array($channel, ['server', 'browser'], true) && ! $meta) {
+      return ['na', __('Non previsto: Meta non ha un evento corrispondente', 'staffetta')];
+    }
+    if ($channel === 'ga4_web' && ($ga4 === null || in_array($ga4, ['purchase', 'refund'], true))) {
+      return ['na', $ga4 === null
+        ? __('Non previsto: GA4 non ha un evento corrispondente', 'staffetta')
+        : __('Non previsto: purchase e refund partono dal server', 'staffetta')];
+    }
+
+    $on = [
+      'server'  => static fn() => Staffetta_Plugin::instance()->settings->get('meta_enabled') && Staffetta_Plugin::instance()->settings->get('access_token') !== '',
+      'browser' => static fn() => Staffetta_Pixel::active(),
+      'ga4'     => static fn() => Staffetta_GA4::server_active(),
+      'ga4_web' => static fn() => Staffetta_GA4::browser_active(),
+    ];
+    if (isset($on[$channel]) && ! $on[$channel]()) {
+      return ['off', __('Canale spento nelle impostazioni', 'staffetta')];
+    }
+    return ['none', __('Non partito per questa azione (es. senza consenso o Pixel/tag bloccato dal browser)', 'staffetta')];
   }
 
   public static function source_label(string $source, string $channel = ''): string

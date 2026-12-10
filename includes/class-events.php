@@ -17,7 +17,8 @@ class Staffetta_Events
     'error'      => 'Errore',
     'dry_run'    => 'Dry-run',
     'no_consent' => 'Senza consenso',
-    'browser'    => 'Partito dal browser',
+    'browser'     => 'Partito dal browser',
+    'unconfirmed' => 'Non confermato dal browser',
   ];
 
   /** Dove parte un evento: una riga del registro per ogni destinazione. */
@@ -43,8 +44,8 @@ class Staffetta_Events
     'test'        => 'Test',
   ];
 
-  /** PageView da tenere nel registro: sono tanti, i contatori restano a parte. */
-  const PAGEVIEW_ROWS = 20000;
+  /** Righe delle visite da tenere (PageView server e Pixel, page_view GA4): i contatori restano a parte. */
+  const PAGEVIEW_ROWS = 60000;
 
   const MATCH_KEYS = [
     'em'                => 'Email',
@@ -353,13 +354,13 @@ class Staffetta_Events
     global $wpdb;
     $table = self::table();
     $limit = (int) $wpdb->get_var($wpdb->prepare(
-      "SELECT id FROM {$table} WHERE event_name = 'PageView' ORDER BY id DESC LIMIT 1 OFFSET %d",
+      "SELECT id FROM {$table} WHERE event_name IN ('PageView','page_view') ORDER BY id DESC LIMIT 1 OFFSET %d",
       self::PAGEVIEW_ROWS
     ));
     if (! $limit) {
       return 0;
     }
-    return (int) $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE event_name = 'PageView' AND id <= %d", $limit));
+    return (int) $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE event_name IN ('PageView','page_view') AND id <= %d", $limit));
   }
 
   public static function purge(int $days): int

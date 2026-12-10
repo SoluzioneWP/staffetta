@@ -12,7 +12,7 @@ if (! defined('ABSPATH')) {
 $st        = $stats['by_status'];
 $count     = static fn(string $k) => isset($st[$k]) ? (int) $st[$k]->n : 0;
 $total     = array_sum(array_map(static fn($r) => (int) $r->n, $st));
-$ok        = $count('sent') + $count('browser');
+$ok        = $count('sent') + $count('browser') + $count('unconfirmed');
 $errors    = $count('error');
 $waiting   = $count('queued') + $count('retrying');
 $attempted = $count('sent') + $errors;
@@ -41,7 +41,7 @@ $periods = [1 => __('24 ore', 'staffetta'), 7 => __('7 giorni', 'staffetta'), 30
   <div class="stf-kpi">
     <span class="stf-kpi__label"><?php esc_html_e('Eventi registrati', 'staffetta'); ?></span>
     <span class="stf-kpi__value"><?php echo esc_html(number_format_i18n($total)); ?></span>
-    <span class="stf-kpi__sub"><?php echo esc_html(sprintf(__('%s dal server, %s dal browser', 'staffetta'), number_format_i18n($total - $count('browser')), number_format_i18n($count('browser')))); ?></span>
+    <span class="stf-kpi__sub"><?php echo esc_html(sprintf(__('%s dal server, %s dal browser', 'staffetta'), number_format_i18n($total - $count('browser') - $count('unconfirmed')), number_format_i18n($count('browser') + $count('unconfirmed')))); ?></span>
   </div>
   <div class="stf-kpi">
     <span class="stf-kpi__label"><?php esc_html_e('Ricevuti da Meta (server)', 'staffetta'); ?></span>

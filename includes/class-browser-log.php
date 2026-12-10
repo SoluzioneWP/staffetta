@@ -15,8 +15,11 @@ if (! defined('ABSPATH')) {
  *
  * Non si registrano PageView e page_view (sono una riga per ogni visita) né
  * gli eventi che il server stampa già nella pagina (Staffetta_Pixel::add).
- * Il browser non riceve risposta da Meta o da Google: la riga dice solo che
- * l'evento è stato consegnato al Pixel o a gtag.
+ * Meta e Google rispondono al browser, non al server: la riga dice se la
+ * richiesta è uscita davvero dal browser ("seen": vista tra le richieste di
+ * rete della pagina, con l'event_id per il Pixel e il nome per GA4;
+ * "callback": gtag ha confermato con event_callback) o no ("unconfirmed":
+ * passata a fbq()/gtag() ma nessuna richiesta vista, es. bloccata).
  */
 class Staffetta_Browser_Log
 {
@@ -74,9 +77,21 @@ class Staffetta_Browser_Log
       $event['consent'] = Staffetta_Identity::post('staf_consent') === '1' ? 'granted' : 'denied';
     }
 
-    $row = Staffetta_Dispatcher::row($event, isset(Staffetta_Events::SOURCES[$source]) ? $source : '', $ctx, self::ref($params), $channel, 'browser');
-    Staffetta_Events::insert($row);
+    self::record($event, $source, $ctx, self::ref($params), $channel, Staffetta_Identity::post('staf_delivery'));
     exit;
+  }
+
+  /**
+   * Scrive la riga di un evento partito dal browser. Usato anche dal PageView
+   * delle visite, che arriva con la chiamata staf_pageview già esistente.
+   */
+  public static function record(array $event, string $source, array $ctx, string $ref, string $channel, string $delivery): void
+  {
+    $delivery          = in_array($delivery, ['seen', 'callback', 'unconfirmed'], true) ? $delivery : 'unconfirmed';
+    $event['delivery'] = $delivery;
+    $status            = $delivery === 'unconfirmed' ? 'unconfirmed' : 'browser';
+    $row               = Staffetta_Dispatcher::row($event, isset(Staffetta_Events::SOURCES[$source]) ? $source : '', $ctx, $ref, $channel, $status);
+    Staffetta_Events::insert($row);
   }
 
   /**
