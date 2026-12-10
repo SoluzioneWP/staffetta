@@ -332,9 +332,12 @@ class Staffetta_Admin
         if (! Staffetta_GA4::browser_active()) {
           return ['off', __('GA4 spento nelle impostazioni', 'staffetta')];
         }
-        return Staffetta_Plugin::instance()->settings->get('ga4_load_tag')
-          ? ['implied', __('Riga del browser assente: visita registrata prima della 0.5.3, oppure pagina chiusa subito. Il tag GA4 di Staffetta manda page_view a ogni pagina.', 'staffetta')]
-          : ['implied', __('page_view lo manda il tag GA4 del sito (Site Kit, tema), se presente: Staffetta lo registra solo se vede la richiesta.', 'staffetta')];
+        if (! Staffetta_Plugin::instance()->settings->get('ga4_load_tag')) {
+          return ['implied', __('page_view lo manda il tag GA4 del sito (Site Kit, tema), se presente: Staffetta lo registra solo se vede la richiesta.', 'staffetta')];
+        }
+        return Staffetta_Consent::required()
+          ? ['none', __('Non partito: page_view parte solo con il consenso per GA4 (statistiche), oppure la pagina è stata chiusa subito.', 'staffetta')]
+          : ['implied', __('Riga del browser assente: visita registrata prima della 0.5.3, oppure pagina chiusa subito. Il tag GA4 di Staffetta manda page_view a ogni pagina.', 'staffetta')];
       }
     }
 

@@ -119,6 +119,10 @@ class Staffetta_GA4
    *   visitatore non accetta; staffetta.js aggiorna il consenso.
    * - Consent Mode di base: qui c'è solo la coda di gtag, gtag.js lo carica
    *   staffetta.js dopo il consenso, come il Pixel.
+   * In tutti e due i casi il config non manda la page_view: la manda
+   * staffetta.js quando arriva il consenso, anche sulla pagina in cui il
+   * visitatore accetta. Una page_view senza cookie GA4 non la mostra nei
+   * report, quindi la visita della prima pagina andrebbe persa.
    */
   public static function print_tag(): void
   {
@@ -137,7 +141,11 @@ window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);
 gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',wait_for_update:500});
 <?php endif; ?>
 gtag('js',new Date());
+<?php if ($required) : ?>
+gtag('config',<?php echo wp_json_encode($id); ?>,{send_page_view:false});
+<?php else : ?>
 gtag('config',<?php echo wp_json_encode($id); ?>);
+<?php endif; ?>
 </script>
 <?php if (! $required || self::advanced()) : ?>
 <script async data-noptimize="1" src="<?php echo esc_url($src); ?>"></script>

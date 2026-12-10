@@ -4,7 +4,7 @@ Tags: conversions api, meta pixel, google analytics 4, server-side tracking, woo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.4
+Stable tag: 0.5.5
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,12 @@ A dashboard shows which events were sent, where they came from, which campaigns 
 When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.5.5 =
+* GA4 con il tag di Staffetta e il consenso richiesto: la page_view parte solo quando il visitatore dà il consenso per GA4, anche sulla pagina in cui accetta. Prima partiva subito senza cookie e GA4 non la mostrava nei report, quindi la prima pagina di chi accettava andava persa.
+* Registro eventi: il consenso di un evento GA4 è quello della richiesta partita davvero (parametro gcs), non quello di qualche secondo dopo. Un evento partito prima del clic su "Accetta" ora risulta senza consenso.
+* Registro eventi: per le richieste GA4 Staffetta aspetta fino a 10 secondi invece di 5, perché gtag raggruppa gli eventi e a volte li manda dopo 5 secondi; prima risultavano "Richiesta non vista" anche se erano partiti.
+* Registro eventi: con il consenso richiesto, una page_view assente risulta "Non partito" (manca il consenso per GA4) invece di "Partito dal browser".
 
 = 0.5.4 =
 * Registro eventi: quando di un'azione c'è solo la riga GA4 (es. visitatore senza consenso marketing), Meta · server e Meta · browser ora dicono "Non partito" invece di "Non previsto": view_item, begin_checkout e gli altri eventi GA4 hanno un evento Meta corrispondente.
