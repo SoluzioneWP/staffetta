@@ -1,10 +1,10 @@
 === Staffetta ===
 Contributors: soluzionewp
-Tags: conversions api, meta pixel, server-side tracking, woocommerce, tutor lms, elementor
+Tags: conversions api, meta pixel, google analytics 4, server-side tracking, woocommerce, tutor lms
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.4.2
+Stable tag: 0.5.0
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,6 +21,7 @@ Ad blockers, cookie restrictions and iOS privacy rules mean your Meta Pixel miss
 * Purchases from WooCommerce and from Tutor LMS with any gateway, Paddle, Stripe and PayPal included
 * The Tutor LMS buying journey: ViewContent on the course page, AddToCart, InitiateCheckout on the checkout page and AddPaymentInfo when the checkout is sent, each from browser and server with the same event ID
 * Free course enrollments in Tutor LMS, as CompleteRegistration
+* Google Analytics 4 ecommerce events for Tutor LMS and WooCommerce: view_item_list, view_item, add_to_cart, view_cart, begin_checkout and add_payment_info from the browser through the GA4 tag already on the site, purchase and refund from the server through the Measurement Protocol, tied to the visitor's GA4 session
 
 Each source switches on only when its plugin is active on the site, so nothing fires where it should not.
 
@@ -37,6 +38,11 @@ A dashboard shows which events were sent, where they came from, which campaigns 
 When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.5.0 =
+* Google Analytics 4: eventi ecommerce raccomandati per Tutor LMS e WooCommerce. Dal browser, con il tag GA4 già presente (es. Site Kit) o caricato da Staffetta: view_item_list, view_item, add_to_cart, view_cart, begin_checkout, add_payment_info. Dal server, con il Measurement Protocol: purchase quando l'ordine è pagato (anche dal webhook di Paddle) e refund quando viene rimborsato, legati a client_id e sessione GA4 del cliente letti al checkout.
+* Consenso GA4 con la WP Consent API, categoria a scelta (di default "statistics"), come per il Pixel.
+* Impostazioni: nuova sezione Google Analytics 4 e pulsante "Prova GA4" (endpoint di debug). Registro: canale GA4 con filtro e nuovo invio.
 
 = 0.4.2 =
 * Consenso: staffetta.js si carica dopo lo script della WP Consent API e, se non lo trova ancora, ricontrolla il consenso a pagina caricata. Prima, dalla seconda pagina dopo "Accetta", il Pixel restava in pausa.

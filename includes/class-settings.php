@@ -57,6 +57,11 @@ class Staffetta_Settings
       'src_elementor'     => 1,
       'src_pageview'      => 1,
       'retention_days'    => 90,
+      'ga4_enabled'          => 0,
+      'ga4_measurement_id'   => '',
+      'ga4_api_secret'       => '',
+      'ga4_load_tag'         => 0,
+      'ga4_consent_category' => 'statistics',
     ];
   }
 
@@ -98,7 +103,7 @@ class Staffetta_Settings
     $old   = $this->all();
     $out   = $old;
 
-    foreach (['enabled', 'dry_run', 'pixel_browser', 'pixel_advanced', 'src_woocommerce', 'src_tutor', 'tutor_free_enroll', 'src_elementor', 'src_pageview'] as $flag) {
+    foreach (['enabled', 'dry_run', 'pixel_browser', 'pixel_advanced', 'src_woocommerce', 'src_tutor', 'tutor_free_enroll', 'src_elementor', 'src_pageview', 'ga4_enabled', 'ga4_load_tag'] as $flag) {
       // Le sorgenti senza il loro plugin non sono nel form: si tiene la scelta salvata.
       if (isset(self::PLUGIN_SOURCES[$flag]) && ! self::source_available($flag)) {
         continue;
@@ -124,6 +129,18 @@ class Staffetta_Settings
 
     $category                = $input['consent_category'] ?? 'marketing';
     $out['consent_category'] = in_array($category, ['marketing', 'statistics', 'statistics-anonymous', 'preferences', 'functional'], true) ? $category : 'marketing';
+
+    $mid                       = strtoupper(trim(sanitize_text_field(wp_unslash($input['ga4_measurement_id'] ?? ''))));
+    $out['ga4_measurement_id'] = preg_match('/^G-[A-Z0-9]{4,20}$/', $mid) ? $mid : '';
+
+    if (! empty($input['ga4_api_secret_clear'])) {
+      $out['ga4_api_secret'] = '';
+    } elseif (isset($input['ga4_api_secret']) && trim((string) $input['ga4_api_secret']) !== '') {
+      $out['ga4_api_secret'] = sanitize_text_field(wp_unslash($input['ga4_api_secret']));
+    }
+
+    $ga_category                 = $input['ga4_consent_category'] ?? 'statistics';
+    $out['ga4_consent_category'] = in_array($ga_category, ['marketing', 'statistics', 'statistics-anonymous', 'preferences', 'functional'], true) ? $ga_category : 'statistics';
 
     $days                  = isset($input['retention_days']) ? (int) $input['retention_days'] : 90;
     $out['retention_days'] = max(7, min(730, $days));

@@ -25,6 +25,7 @@ class Staffetta_Admin
     add_action('admin_init', [$this, 'register']);
     add_action('admin_enqueue_scripts', [$this, 'assets']);
     add_action('admin_post_staffetta_test_event', [$this, 'action_test_event']);
+    add_action('admin_post_staffetta_test_ga4', [$this, 'action_test_ga4']);
     add_action('admin_post_staffetta_resend', [$this, 'action_resend']);
     add_action('admin_post_staffetta_purge', [$this, 'action_purge']);
     add_filter('plugin_action_links_' . plugin_basename(STAFFETTA_FILE), [$this, 'action_links']);
@@ -160,6 +161,14 @@ class Staffetta_Admin
     $this->back('settings', ['stf_notice' => ($row && $row->status === 'sent') ? 'test_ok' : 'test_error', 'stf_event' => $id]);
   }
 
+  public function action_test_ga4(): void
+  {
+    $this->guard('staffetta_test_ga4');
+    $id  = Staffetta_GA4::test();
+    $row = Staffetta_Events::get($id);
+    $this->back('settings', ['stf_notice' => ($row && $row->status === 'sent') ? 'ga4_ok' : 'ga4_error', 'stf_event' => $id]);
+  }
+
   public function action_resend(): void
   {
     $this->guard('staffetta_resend');
@@ -196,9 +205,9 @@ class Staffetta_Admin
 
   // --- Helper per le viste ---
 
-  public static function status_badge(string $status): string
+  public static function status_badge(string $status, string $channel = ''): string
   {
-    $label = Staffetta_Events::STATUSES[$status] ?? $status;
+    $label = $channel === Staffetta_GA4::CHANNEL && $status === 'sent' ? __('Inviato a GA4', 'staffetta') : (Staffetta_Events::STATUSES[$status] ?? $status);
     $icons = [
       'sent' => '✓', 'browser' => '✓', 'error' => '✕', 'retrying' => '↻',
       'queued' => '…', 'dry_run' => '○', 'no_consent' => '⦸',
@@ -215,7 +224,7 @@ class Staffetta_Admin
   {
     $label = Staffetta_Events::SOURCES[$source] ?? ($source ?: '—');
     if ($channel !== '') {
-      $label .= ' · ' . ($channel === 'browser' ? 'Pixel' : 'Server');
+      $label .= ' · ' . ($channel === 'browser' ? 'Pixel' : ($channel === Staffetta_GA4::CHANNEL ? 'GA4' : 'Server'));
     }
     return $label;
   }

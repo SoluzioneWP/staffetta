@@ -126,7 +126,7 @@ for ($i = $span - 1; $i >= 0; $i--) {
       <?php foreach ($stats['by_event'] as $r) : ?>
         <li>
           <a class="stf-bars__label" href="<?php echo esc_url(Staffetta_Admin::url('events', ['event_name' => $r->event_name, 'channel' => $r->channel, 'days' => $days])); ?>">
-            <?php echo esc_html($r->event_name); ?> <small><?php echo esc_html($r->channel === 'browser' ? 'Pixel' : 'Server'); ?></small>
+            <?php echo esc_html($r->event_name); ?> <small><?php echo esc_html($r->channel === 'browser' ? 'Pixel' : ($r->channel === 'ga4' ? 'GA4' : 'Server')); ?></small>
           </a>
           <span class="stf-bars__track"><span class="stf-bars__fill" style="width:<?php echo esc_attr(round($r->n / $max_e * 100, 2)); ?>%"></span></span>
           <span class="stf-bars__value"><?php echo esc_html(number_format_i18n((int) $r->n)); ?> <small><?php echo esc_html(sprintf(__('%s ok', 'staffetta'), number_format_i18n((int) $r->ok))); ?></small></span>

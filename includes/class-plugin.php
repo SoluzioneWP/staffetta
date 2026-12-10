@@ -32,6 +32,7 @@ class Staffetta_Plugin
     Staffetta_Consent::hooks();
     Staffetta_Dispatcher::hooks();
     Staffetta_Pixel::hooks();
+    Staffetta_GA4::hooks();
 
     if (class_exists('WooCommerce')) {
       (new Staffetta_Woo_Collector($this->settings))->hooks();

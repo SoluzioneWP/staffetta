@@ -34,6 +34,12 @@ $checks = [
     'no'    => __('Non attivo.', 'staffetta'),
   ],
   [
+    'ok'    => defined('GOOGLESITEKIT_VERSION'),
+    'label' => 'Site Kit by Google',
+    'yes'   => __('Attivo: carica già il tag GA4, Staffetta lo usa per gli eventi dal browser (lascia spento “Carica il tag GA4”).', 'staffetta'),
+    'no'    => __('Non attivo: se il tag GA4 non è caricato da altri, accendi “Carica il tag GA4”.', 'staffetta'),
+  ],
+  [
     'ok'    => Staffetta_Consent::api_active(),
     'label' => 'WP Consent API',
     'yes'   => __('Attiva: Staffetta rispetta il consenso del visitatore.', 'staffetta'),
@@ -86,6 +92,38 @@ $checks = [
       <label class="stf-switch"><input type="checkbox" name="<?php echo $name('pixel_advanced'); ?>" value="1" <?php checked($s['pixel_advanced'], 1); ?>>
         <span><strong><?php esc_html_e('Advanced matching', 'staffetta'); ?></strong> — <?php esc_html_e('per gli utenti loggati passa al Pixel email, nome e ID cliente hashati', 'staffetta'); ?></span></label>
       <p class="description stf-warn"><?php esc_html_e('Attivalo solo se il Pixel non è già caricato da un altro plugin, dal tema o da Google Tag Manager: altrimenti i PageView vengono contati due volte.', 'staffetta'); ?></p>
+    </section>
+
+
+    <section class="stf-card">
+      <h2><?php esc_html_e('Google Analytics 4', 'staffetta'); ?></h2>
+      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('ga4_enabled'); ?>" value="1" <?php checked($s['ga4_enabled'], 1); ?>>
+        <span><strong><?php esc_html_e('Invia gli eventi ecommerce a GA4', 'staffetta'); ?></strong> — <?php esc_html_e('dal browser view_item_list, view_item, add_to_cart, view_cart, begin_checkout e add_payment_info; dal server purchase e refund (Tutor LMS e WooCommerce)', 'staffetta'); ?></span></label>
+      <div class="stf-field">
+        <label for="stf_ga4_id"><?php esc_html_e('Measurement ID', 'staffetta'); ?></label>
+        <input type="text" id="stf_ga4_id" class="regular-text" placeholder="G-XXXXXXXXXX" name="<?php echo $name('ga4_measurement_id'); ?>" value="<?php echo esc_attr($s['ga4_measurement_id']); ?>">
+        <p class="description"><?php esc_html_e('Lo stesso del tag già presente sul sito (Site Kit): GA4 → Amministrazione → Stream di dati → il tuo stream web.', 'staffetta'); ?></p>
+      </div>
+      <div class="stf-field">
+        <label for="stf_ga4_secret"><?php esc_html_e('API secret del Measurement Protocol', 'staffetta'); ?></label>
+        <input type="password" id="stf_ga4_secret" class="regular-text" name="<?php echo $name('ga4_api_secret'); ?>" value="" autocomplete="new-password"
+          placeholder="<?php echo $s['ga4_api_secret'] !== '' ? esc_attr__('Secret salvato: lascia vuoto per non cambiarlo', 'staffetta') : esc_attr__('Incolla il secret', 'staffetta'); ?>">
+        <?php if ($s['ga4_api_secret'] !== '') : ?>
+          <label class="stf-inline"><input type="checkbox" name="<?php echo $name('ga4_api_secret_clear'); ?>" value="1"> <?php esc_html_e('Cancella il secret salvato', 'staffetta'); ?></label>
+        <?php endif; ?>
+        <p class="description"><?php esc_html_e('Stream di dati → il tuo stream web → Segreti API di Measurement Protocol → Crea. Senza secret partono solo gli eventi dal browser, non purchase e refund.', 'staffetta'); ?></p>
+      </div>
+      <div class="stf-field">
+        <label for="stf_ga4_category"><?php esc_html_e('Categoria di consenso per GA4', 'staffetta'); ?></label>
+        <select id="stf_ga4_category" name="<?php echo $name('ga4_consent_category'); ?>">
+          <?php foreach (['statistics', 'statistics-anonymous', 'marketing', 'preferences', 'functional'] as $k) : ?>
+            <option value="<?php echo esc_attr($k); ?>" <?php selected($s['ga4_consent_category'], $k); ?>><?php echo esc_html($k); ?></option>
+          <?php endforeach; ?>
+        </select>
+        <p class="description"><?php esc_html_e('Come per il Pixel: senza questo consenso gli eventi GA4 non partono e il purchase compare nel registro come “Senza consenso”. Vale solo con la WP Consent API attiva.', 'staffetta'); ?></p>
+      </div>
+      <label class="stf-switch"><input type="checkbox" name="<?php echo $name('ga4_load_tag'); ?>" value="1" <?php checked($s['ga4_load_tag'], 1); ?>>
+        <span><strong><?php esc_html_e('Carica il tag GA4', 'staffetta'); ?></strong> — <?php esc_html_e('solo se nessun altro lo carica (Site Kit, tema, Google Tag Manager): altrimenti le visite vengono contate due volte', 'staffetta'); ?></span></label>
     </section>
 
     <section class="stf-card">
@@ -158,13 +196,32 @@ $checks = [
       <?php
       $test_id = (int) ($_GET['stf_event'] ?? 0);
       $test    = $test_id ? Staffetta_Events::get($test_id) : null;
-      if ($test) : ?>
+      if ($test && $test->channel !== 'ga4') : ?>
         <div class="stf-test-result">
           <?php echo Staffetta_Admin::status_badge($test->status); // phpcs:ignore ?>
           <dl>
             <dt>HTTP</dt><dd><?php echo esc_html($test->http_code ?: '—'); ?></dd>
             <dt>events_received</dt><dd><?php echo esc_html($test->events_received ?? '—'); ?></dd>
             <dt>fbtrace_id</dt><dd><code><?php echo esc_html($test->fbtrace_id ?: '—'); ?></code></dd>
+            <?php if ($test->error_message) : ?><dt><?php esc_html_e('Messaggio', 'staffetta'); ?></dt><dd class="stf-error-text"><?php echo esc_html($test->error_message); ?></dd><?php endif; ?>
+          </dl>
+        </div>
+      <?php endif; ?>
+    </section>
+
+    <section class="stf-card" id="stf-test-ga4">
+      <h2><?php esc_html_e('Prova GA4', 'staffetta'); ?></h2>
+      <p><?php esc_html_e('Manda un purchase di prova all’endpoint di debug di GA4, che controlla Measurement ID, API secret e formato senza registrare nulla nei report.', 'staffetta'); ?></p>
+      <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+        <?php wp_nonce_field('staffetta_test_ga4'); ?>
+        <input type="hidden" name="action" value="staffetta_test_ga4">
+        <button class="button button-primary" <?php disabled($s['ga4_measurement_id'] === '' || $s['ga4_api_secret'] === ''); ?>><?php esc_html_e('Prova GA4', 'staffetta'); ?></button>
+      </form>
+      <?php if ($test && $test->channel === 'ga4') : ?>
+        <div class="stf-test-result">
+          <?php echo Staffetta_Admin::status_badge($test->status, $test->channel); // phpcs:ignore ?>
+          <dl>
+            <dt>HTTP</dt><dd><?php echo esc_html($test->http_code ?: '—'); ?></dd>
             <?php if ($test->error_message) : ?><dt><?php esc_html_e('Messaggio', 'staffetta'); ?></dt><dd class="stf-error-text"><?php echo esc_html($test->error_message); ?></dd><?php endif; ?>
           </dl>
         </div>

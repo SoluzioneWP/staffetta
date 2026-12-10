@@ -17,6 +17,8 @@ $stf_missing = $settings->get('pixel_id') === '' || $settings->get('access_token
 
 $stf_notices = [
   'test_ok'           => ['success', __('Evento di test ricevuto da Meta. Lo trovi in Events Manager → Test Events.', 'staffetta')],
+  'ga4_ok'            => ['success', __('GA4 ha validato l’evento di prova: Measurement ID e API secret sono a posto. L’endpoint di debug non registra nulla nei report.', 'staffetta')],
+  'ga4_error'         => ['error', __('La prova GA4 non è andata a buon fine: il motivo è nel riquadro della prova.', 'staffetta')],
   'test_error'        => ['error', __("L'evento di test non è andato a buon fine: il motivo è nel registro qui sotto.", 'staffetta')],
   'test_code_missing' => ['warning', __("Inserisci prima un Test Event Code: senza, l'evento di prova finirebbe tra i dati reali.", 'staffetta')],
   'resend_ok'         => ['success', __('Evento inviato di nuovo e ricevuto da Meta.', 'staffetta')],

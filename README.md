@@ -9,6 +9,7 @@ Ad blockers, cookie restrictions and iOS privacy rules mean your Meta Pixel miss
 - Purchases from WooCommerce and from Tutor LMS with any gateway, Paddle, Stripe and PayPal included
 - The Tutor LMS buying journey: ViewContent on the course page, AddToCart, InitiateCheckout on the checkout page and AddPaymentInfo when the checkout is sent, each from browser and server with the same event ID
 - Free course enrollments in Tutor LMS, as CompleteRegistration
+- Google Analytics 4 ecommerce events for Tutor LMS and WooCommerce: view_item_list, view_item, add_to_cart, view_cart, begin_checkout and add_payment_info from the browser through the GA4 tag already on the site, purchase and refund from the server through the Measurement Protocol, tied to the visitor's GA4 session
 
 Each source switches on only when its plugin is active on the site, so nothing fires where it should not.
 
@@ -29,6 +30,7 @@ When the WP Consent API is active, the Pixel, the attribution cookies and the se
 - WordPress 6.0 or later, PHP 8.1 or later
 - A Meta Pixel (dataset) ID and a Conversions API access token
 - Optional: WooCommerce, Tutor LMS, Elementor Pro, WP Consent API
+- For Google Analytics 4: the measurement ID and, for purchases and refunds, a Measurement Protocol API secret
 
 ## Changelog
 

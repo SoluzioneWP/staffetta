@@ -12,6 +12,10 @@
  *   entra nel carrello, InitiateCheckout sulla pagina di checkout e
  *   AddPaymentInfo all'invio del checkout, dal Pixel e dal server con lo
  *   stesso event_id.
+ * - Google Analytics 4: view_item_list, view_item, add_to_cart, view_cart,
+ *   begin_checkout e add_payment_info con gtag() (Tutor LMS e WooCommerce),
+ *   con il consenso della categoria scelta per GA4. purchase e refund partono
+ *   dal server (Measurement Protocol).
  * - Con la WP Consent API attiva fa tutto questo solo dopo il consenso.
  */
 (function () {
@@ -97,8 +101,136 @@
     navigator.sendBeacon(cfg.ajax, data);
   }
 
+  // ── Google Analytics 4 ────────────────────────────────────────────────────
+  var ga = cfg.ga4 || null;
+  var gaGranted = false;
+
+  function gaHasConsent() {
+    if (!cfg.consentRequired) return true;
+    if (typeof window.wp_has_consent === 'function') return window.wp_has_consent(ga.category);
+    return false;
+  }
+
+  var gaQueue = [];
+  var gaWaiting = false;
+
+  /**
+   * Il tag GA4 può arrivare dopo Staffetta (es. sbloccato dal banner cookie
+   * insieme al consenso): gli eventi aspettano gtag() fino a 15 secondi.
+   */
+  function gaFlush() {
+    if (typeof window.gtag === 'function') {
+      while (gaQueue.length) window.gtag.apply(window, gaQueue.shift());
+      gaWaiting = false;
+      return;
+    }
+    gaWaiting = true;
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      if (typeof window.gtag === 'function' || tries > 30) {
+        clearInterval(timer);
+        if (typeof window.gtag === 'function') {
+          while (gaQueue.length) window.gtag.apply(window, gaQueue.shift());
+        } else {
+          gaQueue = [];
+        }
+        gaWaiting = false;
+      }
+    }, 500);
+  }
+
+  function gaEvent(name, params) {
+    if (!ga || !gaGranted) return;
+    var p = { send_to: ga.id };
+    for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) p[k] = params[k];
+    gaQueue.push(['event', name, p]);
+    if (!gaWaiting) gaFlush();
+  }
+
+  function gaItems(items) {
+    var value = 0;
+    items.forEach(function (i) { value += (Number(i.price) || 0) * (Number(i.quantity) || 1); });
+    return { currency: ga.currency, value: Math.round(value * 100) / 100, items: items };
+  }
+
+  function gaPageParams() {
+    var p = gaItems(ga.items || []);
+    if (ga.coupon) p.coupon = ga.coupon;
+    return p;
+  }
+
+  /** Prodotto o corso della pagina, con il prezzo preparato dal server. */
+  function gaItem(id, qty) {
+    var base = (ga && ga.catalog && ga.catalog[String(id)]) || { item_id: String(id) };
+    var item = {};
+    for (var k in base) if (Object.prototype.hasOwnProperty.call(base, k) && k !== 'index') item[k] = base[k];
+    item.quantity = qty || 1;
+    return item;
+  }
+
+  function gaAddToCart(id, qty) {
+    if (!ga || !id) return;
+    gaEvent('add_to_cart', gaItems([gaItem(id, qty)]));
+  }
+
+  function gaPage() {
+    if (!ga || !ga.page) return;
+    var p = gaPageParams();
+    if (ga.page === 'view_item_list') {
+      p = { item_list_name: ga.list || '', items: ga.items || [] };
+      if (!p.items.length) return;
+    } else if (!p.items.length) {
+      return;
+    }
+    gaEvent(ga.page, p);
+  }
+
+  function gaGrant() {
+    if (!ga || gaGranted) return;
+    gaGranted = true;
+    // Tag caricato da Staffetta in Consent Mode: ora si può misurare.
+    if (ga.load && cfg.consentRequired && typeof window.gtag === 'function') {
+      window.gtag('consent', 'update', { analytics_storage: 'granted' });
+    }
+    gaPage();
+  }
+
+  function gaPaymentInfo(method) {
+    if (!ga || !method || method === 'free' || ga.page !== 'begin_checkout') return;
+    var p = gaPageParams();
+    p.payment_type = method;
+    gaEvent('add_payment_info', p);
+  }
+
+  // WooCommerce: aggiunte al carrello (AJAX dalle liste e form del prodotto)
+  // e invio del checkout.
+  if (ga && ga.platform === 'woo') {
+    if (window.jQuery) {
+      window.jQuery(document.body).on('added_to_cart', function (e, fragments, hash, $button) {
+        if (!$button || !$button.data) return;
+        gaAddToCart($button.data('product_id'), Number($button.data('quantity')) || 1);
+      });
+    }
+    document.addEventListener('submit', function (e) {
+      var form = e.target;
+      if (!form || !form.classList) return;
+      if (form.classList.contains('cart') && !form.closest('.woocommerce-cart-form')) {
+        var variation = form.querySelector('input[name="variation_id"]');
+        var product = form.querySelector('[name="add-to-cart"]');
+        var qty = form.querySelector('input[name="quantity"]');
+        var id = (variation && Number(variation.value)) ? variation.value : (product && product.value);
+        gaAddToCart(id, qty ? Number(qty.value) || 1 : 1);
+      } else if (form.classList.contains('checkout')) {
+        var m = form.querySelector('input[name="payment_method"]:checked');
+        gaPaymentInfo(m && m.value);
+      }
+    }, true);
+  }
+
   // ── Tutor LMS ─────────────────────────────────────────────────────────────
   var tutor = cfg.tutor || null;
+  var tutorGa = ga && ga.platform === 'tutor';
 
   function track(name, data, id) {
     if (cfg.pixel && typeof window.fbq === 'function') {
@@ -136,7 +268,7 @@
     if (tutor.page === 'checkout') tutorEvent('InitiateCheckout', 0);
   }
 
-  if (tutor) {
+  if (tutor || tutorGa) {
     // AddToCart: Tutor sostituisce il pulsante con "Vedi carrello" quando
     // l'aggiunta riesce; il server controlla che il corso sia davvero nel carrello.
     var pending = null;
@@ -152,6 +284,7 @@
           var course = pending.course;
           pending = null;
           tutorEvent('AddToCart', course);
+          gaAddToCart(course, 1);
         }
       }).observe(document.documentElement, { childList: true, subtree: true });
     }
@@ -160,9 +293,11 @@
     // l'evento del server (creato con l'ordine) ha lo stesso del Pixel.
     document.addEventListener('submit', function (e) {
       var form = e.target;
-      if (!granted || !form || form.id !== 'tutor-checkout-form') return;
+      if (!form || form.id !== 'tutor-checkout-form') return;
       var method = form.querySelector('[name="payment_method"]:checked') || form.querySelector('[name="payment_method"]');
       if (!method || !method.value || method.value === 'free') return;
+      gaPaymentInfo(method.value);
+      if (!granted || !tutor) return;
       var id = newId();
       var field = form.querySelector('input[name="staf_api_id"]');
       if (!field) {
@@ -191,10 +326,11 @@
   // si riprova a DOMContentLoaded e a load prima di aspettare il clic sul banner.
   function checkConsent() {
     if (!granted && hasConsent()) grant();
+    if (ga && !gaGranted && gaHasConsent()) gaGrant();
   }
 
   checkConsent();
-  if (!granted && cfg.consentRequired && typeof window.wp_has_consent !== 'function') {
+  if ((!granted || (ga && !gaGranted)) && cfg.consentRequired && typeof window.wp_has_consent !== 'function') {
     document.addEventListener('DOMContentLoaded', checkConsent);
     window.addEventListener('load', checkConsent);
   }
@@ -202,6 +338,7 @@
   document.addEventListener('wp_listen_for_consent_change', function (e) {
     var changed = (e && e.detail) || {};
     if (changed[category] === 'allow') grant();
+    if (ga && changed[ga.category] === 'allow') gaGrant();
   });
 
   // ── Form di Elementor 4 ───────────────────────────────────────────────────

@@ -53,9 +53,10 @@ $periods = [1 => __('Ultime 24 ore', 'staffetta'), 7 => __('Ultimi 7 giorni', 's
   </label>
   <label><span><?php esc_html_e('Canale', 'staffetta'); ?></span>
     <select name="channel">
-      <option value=""><?php esc_html_e('Server e Pixel', 'staffetta'); ?></option>
+      <option value=""><?php esc_html_e('Tutti', 'staffetta'); ?></option>
       <option value="server" <?php selected($filters['channel'], 'server'); ?>><?php esc_html_e('Server (CAPI)', 'staffetta'); ?></option>
       <option value="browser" <?php selected($filters['channel'], 'browser'); ?>><?php esc_html_e('Browser (Pixel)', 'staffetta'); ?></option>
+      <option value="ga4" <?php selected($filters['channel'], 'ga4'); ?>><?php esc_html_e('Google Analytics 4 (server)', 'staffetta'); ?></option>
     </select>
   </label>
   <label><span><?php esc_html_e('Campagna', 'staffetta'); ?></span>
@@ -92,7 +93,7 @@ $periods = [1 => __('Ultime 24 ore', 'staffetta'), 7 => __('Ultimi 7 giorni', 's
         <span class="stf-log__source"><?php echo esc_html(Staffetta_Admin::source_label($r->source, $r->channel)); ?></span>
         <span class="stf-log__campaign"><?php echo esc_html(Staffetta_Admin::campaign_label($r)); ?></span>
         <span class="stf-log__value"><?php echo esc_html(Staffetta_Admin::money($r->value, $r->currency)); ?></span>
-        <span class="stf-log__status"><?php echo Staffetta_Admin::status_badge($r->status); // phpcs:ignore ?></span>
+        <span class="stf-log__status"><?php echo Staffetta_Admin::status_badge($r->status, $r->channel); // phpcs:ignore ?></span>
       </summary>
 
       <div class="stf-log__body">
@@ -100,7 +101,12 @@ $periods = [1 => __('Ultime 24 ore', 'staffetta'), 7 => __('Ultimi 7 giorni', 's
           <h4><?php esc_html_e('Esito', 'staffetta'); ?></h4>
           <dl>
             <dt><?php esc_html_e('Stato', 'staffetta'); ?></dt><dd><?php echo esc_html(Staffetta_Events::STATUSES[$r->status] ?? $r->status); ?></dd>
-            <?php if ($r->channel === 'server') : ?>
+            <?php if ($r->channel === 'ga4') : ?>
+              <dt><?php esc_html_e('Risposta HTTP', 'staffetta'); ?></dt><dd><?php echo esc_html($r->http_code ?: '—'); ?></dd>
+              <dt><?php esc_html_e('Tentativi', 'staffetta'); ?></dt><dd><?php echo esc_html((string) $r->attempts); ?></dd>
+              <dt><?php esc_html_e('Inviato', 'staffetta'); ?></dt><dd><?php echo esc_html(Staffetta_Admin::local_time($r->sent_at, 'd/m/Y H:i:s')); ?></dd>
+              <dt><?php esc_html_e('Nota', 'staffetta'); ?></dt><dd><?php esc_html_e('Measurement Protocol: GA4 accetta sempre la richiesta senza dire se l’evento è valido. Per controllarlo usa “Prova GA4” nelle impostazioni.', 'staffetta'); ?></dd>
+            <?php elseif ($r->channel === 'server') : ?>
               <dt><?php esc_html_e('Risposta HTTP', 'staffetta'); ?></dt><dd><?php echo esc_html($r->http_code ?: '—'); ?></dd>
               <dt><?php esc_html_e('Eventi ricevuti', 'staffetta'); ?></dt><dd><?php echo esc_html($r->events_received ?? '—'); ?></dd>
               <dt><?php esc_html_e('Tentativi', 'staffetta'); ?></dt><dd><?php echo esc_html((string) $r->attempts); ?></dd>
@@ -150,7 +156,7 @@ $periods = [1 => __('Ultime 24 ore', 'staffetta'), 7 => __('Ultimi 7 giorni', 's
           <pre><?php echo esc_html(wp_json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)); ?></pre>
         </div>
 
-        <?php if ($r->channel === 'server' && in_array($r->status, ['error', 'dry_run', 'retrying'], true)) : ?>
+        <?php if (in_array($r->channel, ['server', 'ga4'], true) && in_array($r->status, ['error', 'dry_run', 'retrying'], true) && $r->source !== 'test') : ?>
           <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="stf-resend">
             <?php wp_nonce_field('staffetta_resend'); ?>
             <input type="hidden" name="action" value="staffetta_resend">
