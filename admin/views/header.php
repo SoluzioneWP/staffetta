@@ -13,7 +13,7 @@ $stf_tabs    = [
   'staffetta-sources'  => __('Provenienza', 'staffetta'),
   'staffetta-settings' => __('Impostazioni', 'staffetta'),
 ];
-$stf_missing = $settings->get('pixel_id') === '' || $settings->get('access_token') === '';
+$stf_missing = $settings->get('meta_enabled') && ($settings->get('pixel_id') === '' || $settings->get('access_token') === '');
 
 $stf_notices = [
   'test_ok'           => ['success', __('Evento di test ricevuto da Meta. Lo trovi in Events Manager → Test Events.', 'staffetta')],
@@ -32,18 +32,22 @@ $stf_notice  = sanitize_key($_GET['stf_notice'] ?? '');
     <span class="stf-logo" aria-hidden="true">S</span>
     <div>
       <h1><?php esc_html_e('Staffetta', 'staffetta'); ?></h1>
-      <p><?php esc_html_e('Eventi a Meta dal server (Conversions API) e dal browser (Pixel)', 'staffetta'); ?></p>
+      <p><?php esc_html_e('Eventi a Meta (Conversions API e Pixel) e a Google Analytics 4, dal server e dal browser', 'staffetta'); ?></p>
     </div>
   </div>
   <div class="stf-header__status">
     <?php if (! $settings->get('enabled')) : ?>
       <span class="stf-pill stf-pill--off"><?php esc_html_e('Invio disattivato', 'staffetta'); ?></span>
     <?php elseif ($settings->get('dry_run')) : ?>
-      <span class="stf-pill stf-pill--warn"><?php esc_html_e('Dry-run: nessun evento parte verso Meta', 'staffetta'); ?></span>
+      <span class="stf-pill stf-pill--warn"><?php esc_html_e('Dry-run: gli eventi dal server non partono', 'staffetta'); ?></span>
     <?php elseif ($stf_missing) : ?>
       <span class="stf-pill stf-pill--warn"><?php esc_html_e('Mancano Pixel ID o token', 'staffetta'); ?></span>
     <?php else : ?>
       <span class="stf-pill stf-pill--ok"><?php esc_html_e('Attivo', 'staffetta'); ?></span>
+    <?php endif; ?>
+    <?php if ($settings->get('enabled')) : ?>
+      <span class="stf-pill stf-pill--<?php echo $settings->get('meta_enabled') ? 'ok' : 'off'; ?>"><?php echo esc_html($settings->get('meta_enabled') ? __('Meta acceso', 'staffetta') : __('Meta spento', 'staffetta')); ?></span>
+      <span class="stf-pill stf-pill--<?php echo $settings->get('ga4_enabled') ? 'ok' : 'off'; ?>"><?php echo esc_html($settings->get('ga4_enabled') ? __('GA4 acceso', 'staffetta') : __('GA4 spento', 'staffetta')); ?></span>
     <?php endif; ?>
     <?php if ($settings->get('test_event_code') !== '') : ?>
       <span class="stf-pill stf-pill--info"><?php esc_html_e('Test Event Code attivo', 'staffetta'); ?></span>

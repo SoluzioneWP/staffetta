@@ -34,7 +34,7 @@ class Staffetta_Dispatcher
   public static function track(array $event, string $source, array $ctx, string $ref = '', bool $async = true): int
   {
     $settings = Staffetta_Plugin::instance()->settings;
-    if (! $settings->get('enabled')) {
+    if (! $settings->get('enabled') || ! $settings->get('meta_enabled')) {
       return 0;
     }
 

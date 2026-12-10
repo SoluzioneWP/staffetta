@@ -43,6 +43,7 @@ class Staffetta_Settings
     return [
       'enabled'           => 1,
       'dry_run'           => 1,
+      'meta_enabled'      => 1,
       'pixel_id'          => '',
       'access_token'      => '',
       'test_event_code'   => '',
@@ -104,7 +105,7 @@ class Staffetta_Settings
     $old   = $this->all();
     $out   = $old;
 
-    foreach (['enabled', 'dry_run', 'pixel_browser', 'pixel_advanced', 'src_woocommerce', 'src_tutor', 'tutor_free_enroll', 'src_elementor', 'src_pageview', 'ga4_enabled', 'ga4_load_tag'] as $flag) {
+    foreach (['enabled', 'dry_run', 'meta_enabled', 'pixel_browser', 'pixel_advanced', 'src_woocommerce', 'src_tutor', 'tutor_free_enroll', 'src_elementor', 'src_pageview', 'ga4_enabled', 'ga4_load_tag'] as $flag) {
       // Le sorgenti senza il loro plugin non sono nel form: si tiene la scelta salvata.
       if (isset(self::PLUGIN_SOURCES[$flag]) && ! self::source_available($flag)) {
         continue;

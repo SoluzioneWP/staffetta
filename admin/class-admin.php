@@ -148,7 +148,7 @@ class Staffetta_Admin
     $this->guard('staffetta_test_event');
 
     if ((string) $this->settings->get('test_event_code') === '') {
-      $this->back('settings', ['stf_notice' => 'test_code_missing']);
+      $this->back('settings', ['stf_notice' => 'test_code_missing', 'tab' => 'meta']);
     }
 
     $ctx   = Staffetta_Identity::capture();
@@ -158,7 +158,7 @@ class Staffetta_Admin
     Staffetta_Dispatcher::send($id);
 
     $row = Staffetta_Events::get($id);
-    $this->back('settings', ['stf_notice' => ($row && $row->status === 'sent') ? 'test_ok' : 'test_error', 'stf_event' => $id]);
+    $this->back('settings', ['stf_notice' => ($row && $row->status === 'sent') ? 'test_ok' : 'test_error', 'stf_event' => $id, 'tab' => 'meta']);
   }
 
   public function action_test_ga4(): void
@@ -166,7 +166,7 @@ class Staffetta_Admin
     $this->guard('staffetta_test_ga4');
     $id  = Staffetta_GA4::test();
     $row = Staffetta_Events::get($id);
-    $this->back('settings', ['stf_notice' => ($row && $row->status === 'sent') ? 'ga4_ok' : 'ga4_error', 'stf_event' => $id]);
+    $this->back('settings', ['stf_notice' => ($row && $row->status === 'sent') ? 'ga4_ok' : 'ga4_error', 'stf_event' => $id, 'tab' => 'ga4']);
   }
 
   public function action_resend(): void

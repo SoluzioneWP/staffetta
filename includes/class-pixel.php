@@ -35,7 +35,7 @@ class Staffetta_Pixel
   public static function active(): bool
   {
     $s = self::settings();
-    return $s->get('enabled') && $s->get('pixel_browser') && $s->get('pixel_id') !== '';
+    return $s->get('enabled') && $s->get('meta_enabled') && $s->get('pixel_browser') && $s->get('pixel_id') !== '';
   }
 
   /** Niente Pixel nell'admin, nelle anteprime e nell'editor di Elementor. */
