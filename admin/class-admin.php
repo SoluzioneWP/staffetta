@@ -207,9 +207,9 @@ class Staffetta_Admin
 
   public static function status_badge(string $status, string $channel = ''): string
   {
-    $label = $channel === Staffetta_GA4::CHANNEL && $status === 'sent' ? __('Inviato a GA4', 'staffetta') : (Staffetta_Events::STATUSES[$status] ?? $status);
+    $label = self::status_label($status, $channel);
     $icons = [
-      'sent' => '✓', 'browser' => '✓', 'error' => '✕', 'retrying' => '↻',
+      'sent' => '✓', 'browser' => '↗', 'error' => '✕', 'retrying' => '↻',
       'queued' => '…', 'dry_run' => '○', 'no_consent' => '⦸',
     ];
     return sprintf(
@@ -220,11 +220,62 @@ class Staffetta_Admin
     );
   }
 
+  /** Esito con le parole del canale: "Ricevuto da Meta", "Accettato da GA4"… */
+  public static function status_label(string $status, string $channel = ''): string
+  {
+    if ($status === 'sent' && $channel === Staffetta_GA4::CHANNEL) {
+      return __('Accettato da GA4', 'staffetta');
+    }
+    if ($status === 'browser') {
+      return $channel === 'ga4_web' ? __('Passato a gtag', 'staffetta') : __('Passato al Pixel', 'staffetta');
+    }
+    return Staffetta_Events::STATUSES[$status] ?? $status;
+  }
+
+  /** "Meta · server", "GA4 · browser"… e, lungo, con il nome della tecnologia. */
+  public static function channel_label(string $channel, bool $long = false): string
+  {
+    $c = Staffetta_Events::CHANNELS[$channel] ?? Staffetta_Events::CHANNELS['server'];
+    return $c[0] . ' · ' . $c[1] . ($long ? ' (' . $c[2] . ')' : '');
+  }
+
+  /**
+   * La risposta ricevuta, in una riga. Dal browser non c'è risposta: il Pixel
+   * e gtag la ricevono nel browser del visitatore.
+   */
+  public static function response_label(object $r): string
+  {
+    if (in_array($r->channel, ['browser', 'ga4_web'], true)) {
+      if ($r->channel === 'ga4_web') {
+        $payload = json_decode((string) $r->payload, true);
+        if (($payload['consent'] ?? '') === 'denied') {
+          return __('Nessuna risposta al server · senza consenso: GA4 lo riceve senza cookie', 'staffetta');
+        }
+      }
+      return __('Nessuna risposta al server: parte dal browser del visitatore', 'staffetta');
+    }
+    if (in_array($r->status, ['dry_run', 'no_consent', 'queued'], true) && ! $r->http_code) {
+      return $r->status === 'queued' ? __('In attesa di invio', 'staffetta') : __('Non inviato', 'staffetta');
+    }
+    $parts = [];
+    if ($r->http_code) {
+      $parts[] = 'HTTP ' . $r->http_code;
+    }
+    if ($r->channel === 'server' && $r->events_received !== null && $r->events_received !== '') {
+      /* translators: %s: numero di eventi ricevuti da Meta */
+      $parts[] = sprintf(__('events_received: %s', 'staffetta'), $r->events_received);
+    }
+    if ($r->error_message) {
+      $parts[] = $r->error_message;
+    }
+    return $parts ? implode(' · ', $parts) : '—';
+  }
+
   public static function source_label(string $source, string $channel = ''): string
   {
     $label = Staffetta_Events::SOURCES[$source] ?? ($source ?: '—');
     if ($channel !== '') {
-      $label .= ' · ' . ($channel === 'browser' ? 'Pixel' : ($channel === Staffetta_GA4::CHANNEL ? 'GA4' : 'Server'));
+      $label .= ' · ' . self::channel_label($channel);
     }
     return $label;
   }

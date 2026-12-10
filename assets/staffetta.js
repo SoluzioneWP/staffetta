@@ -16,6 +16,8 @@
  *   begin_checkout e add_payment_info con gtag() (Tutor LMS e WooCommerce),
  *   con il consenso della categoria scelta per GA4. purchase e refund partono
  *   dal server (Measurement Protocol).
+ * - Dice al registro di Staffetta quali eventi ha passato al Pixel e a gtag
+ *   (tranne PageView e page_view), con lo stesso event_id dell'evento server.
  * - Con la WP Consent API attiva fa tutto questo solo dopo il consenso.
  */
 (function () {
@@ -49,6 +51,35 @@
   function newId() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return 'stf-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12);
+  }
+
+  /**
+   * Stessa azione, stesso event_id: il Pixel e GA4 dal browser usano lo stesso
+   * id dell'evento server, così il registro li mostra insieme.
+   */
+  var actionIds = {};
+
+  function actionId(key) {
+    if (!actionIds[key]) actionIds[key] = newId();
+    return actionIds[key];
+  }
+
+  /**
+   * Registro di Staffetta: il Pixel e gtag mandano gli eventi dal browser,
+   * il server non li vede. Glielo si dice in background, senza aspettare.
+   */
+  function logBrowser(channel, name, id, params, source, consent) {
+    if (!cfg.log || !navigator.sendBeacon || !id) return;
+    var data = new FormData();
+    data.append('action', 'staf_browser_log');
+    data.append('staf_channel', channel);
+    data.append('staf_name', name);
+    data.append('staf_event_id', id);
+    data.append('staf_source', source || '');
+    data.append('staf_consent', consent ? '1' : '0');
+    data.append('staf_params', JSON.stringify(params || {}).slice(0, 8000));
+    data.append('referrer', location.href);
+    navigator.sendBeacon(cfg.log, data);
   }
 
   function capture() {
@@ -118,9 +149,16 @@
    * Il tag GA4 può arrivare dopo Staffetta (es. sbloccato dal banner cookie
    * insieme al consenso): gli eventi aspettano gtag() fino a 15 secondi.
    */
+  function gaSend(entry) {
+    window.gtag('event', entry.name, entry.params);
+    var p = {};
+    for (var k in entry.params) if (k !== 'send_to' && Object.prototype.hasOwnProperty.call(entry.params, k)) p[k] = entry.params[k];
+    logBrowser('ga4_web', entry.name, entry.id, p, ga.platform === 'woo' ? 'woocommerce' : ga.platform, gaGranted);
+  }
+
   function gaFlush() {
     if (typeof window.gtag === 'function') {
-      while (gaQueue.length) window.gtag.apply(window, gaQueue.shift());
+      while (gaQueue.length) gaSend(gaQueue.shift());
       gaWaiting = false;
       return;
     }
@@ -131,7 +169,7 @@
       if (typeof window.gtag === 'function' || tries > 30) {
         clearInterval(timer);
         if (typeof window.gtag === 'function') {
-          while (gaQueue.length) window.gtag.apply(window, gaQueue.shift());
+          while (gaQueue.length) gaSend(gaQueue.shift());
         } else {
           gaQueue = [];
         }
@@ -149,11 +187,11 @@
     return gaGranted || (ga && ga.load && ga.mode === 'advanced');
   }
 
-  function gaEvent(name, params) {
+  function gaEvent(name, params, id) {
     if (!ga || !gaCanSend()) return;
     var p = { send_to: ga.id };
     for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) p[k] = params[k];
-    gaQueue.push(['event', name, p]);
+    gaQueue.push({ name: name, params: p, id: id || newId() });
     if (!gaWaiting) gaFlush();
   }
 
@@ -178,9 +216,9 @@
     return item;
   }
 
-  function gaAddToCart(id, qty) {
+  function gaAddToCart(id, qty, eventId) {
     if (!ga || !id) return;
-    gaEvent('add_to_cart', gaItems([gaItem(id, qty)]));
+    gaEvent('add_to_cart', gaItems([gaItem(id, qty)]), eventId);
   }
 
   function gaPage() {
@@ -192,7 +230,8 @@
     } else if (!p.items.length) {
       return;
     }
-    gaEvent(ga.page, p);
+    // Stesso event_id di ViewContent e InitiateCheckout del Pixel.
+    gaEvent(ga.page, p, ga.page === 'view_item' ? actionId('view') : (ga.page === 'begin_checkout' ? actionId('checkout') : null));
   }
 
   /** Consenso pubblicitario per Google (ad_storage, ad_user_data, ad_personalization). */
@@ -228,11 +267,11 @@
     gaPageOnce();
   }
 
-  function gaPaymentInfo(method) {
+  function gaPaymentInfo(method, eventId) {
     if (!ga || !method || method === 'free' || ga.page !== 'begin_checkout') return;
     var p = gaPageParams();
     p.payment_type = method;
-    gaEvent('add_payment_info', p);
+    gaEvent('add_payment_info', p, eventId);
   }
 
   // WooCommerce: aggiunte al carrello (AJAX dalle liste e form del prodotto)
@@ -264,9 +303,10 @@
   var tutor = cfg.tutor || null;
   var tutorGa = ga && ga.platform === 'tutor';
 
-  function track(name, data, id) {
+  function track(name, data, id, source) {
     if (cfg.pixel && typeof window.fbq === 'function') {
       window.fbq('track', name, data || {}, { eventID: id });
+      logBrowser('browser', name, id, data, source || 'tutor', true);
     }
   }
 
@@ -278,9 +318,9 @@
     return d;
   }
 
-  function tutorEvent(name, course) {
+  function tutorEvent(name, course, id) {
     if (!tutor || !granted) return;
-    var id = newId();
+    id = id || newId();
     track(name, tutorData(course), id);
     if (!tutor.ajax || !navigator.sendBeacon) return;
     var data = new FormData();
@@ -296,8 +336,8 @@
 
   function tutorPage() {
     if (!tutor) return;
-    if (tutor.page === 'course' && tutor.course) tutorEvent('ViewContent', tutor.course);
-    if (tutor.page === 'checkout') tutorEvent('InitiateCheckout', 0);
+    if (tutor.page === 'course' && tutor.course) tutorEvent('ViewContent', tutor.course, actionId('view'));
+    if (tutor.page === 'checkout') tutorEvent('InitiateCheckout', 0, actionId('checkout'));
   }
 
   if (tutor || tutorGa) {
@@ -315,8 +355,9 @@
         if (document.querySelector('[data-cy="tutor-native-view-cart"]')) {
           var course = pending.course;
           pending = null;
-          tutorEvent('AddToCart', course);
-          gaAddToCart(course, 1);
+          var cartId = newId();
+          tutorEvent('AddToCart', course, cartId);
+          gaAddToCart(course, 1, cartId);
         }
       }).observe(document.documentElement, { childList: true, subtree: true });
     }
@@ -328,9 +369,9 @@
       if (!form || form.id !== 'tutor-checkout-form') return;
       var method = form.querySelector('[name="payment_method"]:checked') || form.querySelector('[name="payment_method"]');
       if (!method || !method.value || method.value === 'free') return;
-      gaPaymentInfo(method.value);
-      if (!granted || !tutor) return;
       var id = newId();
+      gaPaymentInfo(method.value, id);
+      if (!granted || !tutor) return;
       var field = form.querySelector('input[name="staf_api_id"]');
       if (!field) {
         field = document.createElement('input');
@@ -396,6 +437,7 @@
     if (!id || (e.detail && e.detail.agentInvoked)) return;
     if (cfg.pixel && typeof window.fbq === 'function') {
       window.fbq('track', 'Lead', {}, { eventID: id });
+      logBrowser('browser', 'Lead', id, {}, 'elementor', true);
     }
   });
 })();

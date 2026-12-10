@@ -4,7 +4,7 @@ Tags: conversions api, meta pixel, google analytics 4, server-side tracking, woo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.1
+Stable tag: 0.5.2
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,11 @@ A dashboard shows which events were sent, where they came from, which campaigns 
 When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.5.2 =
+* Registro eventi riorganizzato per azione: una riga per ogni acquisto, aggiunta al carrello, Lead… con le quattro destinazioni (Meta · server, Meta · browser, GA4 · server, GA4 · browser) e, aprendola, l'esito e la risposta di ognuna (HTTP, events_received, fbtrace_id, errore).
+* Gli eventi passati al Pixel e a gtag dal browser (tranne PageView e page_view) ora finiscono nel registro, con lo stesso event_id dell'evento server della stessa azione. Acquisti e rimborsi GA4 sono legati all'ordine.
+* Filtro "Canale" con le quattro destinazioni.
 
 = 0.5.1 =
 * Google Analytics 4 caricato da Staffetta ("Carica il tag GA4"), con page_view e misurazione avanzata dello stream, e Consent Mode a scelta: avanzato (predefinito: il tag parte sempre con i consensi "denied" e senza consenso manda solo segnali senza cookie) o di base (gtag.js caricato da staffetta.js solo dopo il consenso, come il Pixel). Complianz non blocca il tag di Staffetta.

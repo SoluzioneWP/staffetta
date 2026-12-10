@@ -65,6 +65,7 @@ class Staffetta_Pixel
       'pixel'           => self::active() && ! self::skip_request(),
       'ajax'            => self::server_pageview() && ! self::skip_request() ? admin_url('admin-ajax.php') : '',
       'forms'           => (bool) $s->get('src_elementor'),
+      'log'             => self::skip_request() ? '' : Staffetta_Browser_Log::url(),
     ];
     /** Le sorgenti aggiungono qui i propri dati per staffetta.js (es. Tutor). */
     $cfg = apply_filters('staffetta_js_config', $cfg, self::skip_request());

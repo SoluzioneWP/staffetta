@@ -19,7 +19,7 @@ Staffetta sends customer data hashed with SHA-256: email, phone with internation
 
 ## See what really happens
 
-A dashboard shows which events were sent, where they came from, which campaigns and UTM sources generated them, and how Meta answered. The Pages and Sources views count events per page and per UTM combination. The event log lets you filter, open any event, read Meta's response and send it again with one click.
+A dashboard shows which events were sent, where they came from, which campaigns and UTM sources generated them, and how Meta answered. The Pages and Sources views count events per page and per UTM combination. The event log groups every action (a purchase, an add to cart, a lead) with its four destinations, Meta server and browser and GA4 server and browser, and shows for each one whether it left and what came back (HTTP code, events_received, fbtrace_id, errors). Failed server events can be sent again with one click.
 
 ## Privacy and reliability
 

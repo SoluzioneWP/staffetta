@@ -17,7 +17,22 @@ class Staffetta_Events
     'error'      => 'Errore',
     'dry_run'    => 'Dry-run',
     'no_consent' => 'Senza consenso',
-    'browser'    => 'Inviato dal browser',
+    'browser'    => 'Partito dal browser',
+  ];
+
+  /** Dove parte un evento: una riga del registro per ogni destinazione. */
+  const CHANNELS = [
+    'server'  => ['Meta', 'server', 'Conversions API'],
+    'browser' => ['Meta', 'browser', 'Pixel'],
+    'ga4'     => ['GA4', 'server', 'Measurement Protocol'],
+    'ga4_web' => ['GA4', 'browser', 'gtag'],
+  ];
+
+  /** Nomi GA4 e Meta della stessa azione, per legare acquisti e rimborsi. */
+  const KINDS = [
+    'Purchase' => 'purchase',
+    'purchase' => 'purchase',
+    'refund'   => 'refund',
   ];
 
   const SOURCES = [
@@ -161,6 +176,60 @@ class Staffetta_Events
     ));
 
     return ['rows' => $rows ?: [], 'total' => $total];
+  }
+
+  /**
+   * Tutte le righe della stessa azione delle righe date, raggruppate.
+   *
+   * Stessa azione = stesso event_id (server e browser di Meta; GA4 dal
+   * browser usa lo stesso event_id quando parte insieme al Pixel), oppure,
+   * per acquisti e rimborsi, stesso ordine (GA4 ha un event_id suo).
+   *
+   * @return array{0: array<int,string>, 1: array<string,object[]>} chiave del gruppo per id di riga, righe per gruppo
+   */
+  public static function groups(array $rows): array
+  {
+    global $wpdb;
+    $table = self::table();
+    $ids   = array_values(array_unique(array_filter(array_map(static fn($r) => (string) $r->event_id, $rows))));
+    $refs  = array_values(array_unique(array_filter(array_map(static fn($r) => isset(self::KINDS[$r->event_name]) ? (string) $r->object_ref : '', $rows))));
+
+    $all = [];
+    if ($ids) {
+      $all = array_merge($all, (array) $wpdb->get_results($wpdb->prepare(
+        "SELECT * FROM {$table} WHERE event_id IN (" . implode(',', array_fill(0, count($ids), '%s')) . ') ORDER BY id ASC',
+        $ids
+      )));
+    }
+    if ($refs) {
+      $all = array_merge($all, (array) $wpdb->get_results($wpdb->prepare(
+        "SELECT * FROM {$table} WHERE object_ref IN (" . implode(',', array_fill(0, count($refs), '%s')) . ") AND event_name IN ('Purchase','purchase','refund') ORDER BY id ASC",
+        $refs
+      )));
+    }
+
+    $key = static fn($r) => isset(self::KINDS[$r->event_name]) && $r->object_ref !== ''
+      ? self::KINDS[$r->event_name] . '|' . $r->object_ref
+      : ($r->event_id !== '' ? 'id|' . $r->event_id : 'row|' . $r->id);
+
+    $groups = [];
+    $seen   = [];
+    foreach (array_merge($all, $rows) as $r) {
+      if (isset($seen[$r->id])) {
+        continue;
+      }
+      $seen[$r->id]       = true;
+      $groups[$key($r)][] = $r;
+    }
+    $by_row = [];
+    foreach ($rows as $r) {
+      $by_row[(int) $r->id] = $key($r);
+    }
+    foreach ($groups as &$g) {
+      usort($g, static fn($a, $b) => array_search($a->channel, array_keys(self::CHANNELS), true) <=> array_search($b->channel, array_keys(self::CHANNELS), true));
+    }
+    unset($g);
+    return [$by_row, $groups];
   }
 
   public static function distinct(string $column, int $days = 365): array
