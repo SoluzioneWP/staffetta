@@ -9,6 +9,7 @@ Ad blockers, cookie restrictions and iOS privacy rules mean your Meta Pixel miss
 - Purchases from WooCommerce and from Tutor LMS with any gateway, Paddle, Stripe and PayPal included
 - The Tutor LMS buying journey: ViewContent on the course page, AddToCart, InitiateCheckout on the checkout page and AddPaymentInfo when the checkout is sent, each from browser and server with the same event ID
 - Free course enrollments in Tutor LMS, as CompleteRegistration
+- Google Analytics 4 ecommerce events for Tutor LMS and WooCommerce: view_item_list, view_item, add_to_cart, view_cart, begin_checkout and add_payment_info from the browser through the GA4 tag already on the site, purchase and refund from the server through the Measurement Protocol, tied to the visitor's GA4 session
 
 Each source switches on only when its plugin is active on the site, so nothing fires where it should not.
 
@@ -18,7 +19,7 @@ Staffetta sends customer data hashed with SHA-256: email, phone with internation
 
 ## See what really happens
 
-A dashboard shows which events were sent, where they came from, which campaigns and UTM sources generated them, and how Meta answered. The Pages and Sources views count events per page and per UTM combination. The event log lets you filter, open any event, read Meta's response and send it again with one click.
+A dashboard shows which events were sent, where they came from, which campaigns and UTM sources generated them, and how Meta answered. The Pages and Sources views count events per page and per UTM combination. The event log groups every action (a purchase, an add to cart, a lead) with its four destinations, Meta server and browser and GA4 server and browser, and shows for each one whether it left and what came back (HTTP code, events_received, fbtrace_id, errors). Browser events, page views included, are checked against the page's own network requests, so the log tells whether the request to Meta or Google really left the visitor's browser. Failed server events can be sent again with one click.
 
 ## Privacy and reliability
 
@@ -29,6 +30,7 @@ When the WP Consent API is active, the Pixel, the attribution cookies and the se
 - WordPress 6.0 or later, PHP 8.1 or later
 - A Meta Pixel (dataset) ID and a Conversions API access token
 - Optional: WooCommerce, Tutor LMS, Elementor Pro, WP Consent API
+- For Google Analytics 4: the measurement ID and, for purchases and refunds, a Measurement Protocol API secret
 
 ## Changelog
 

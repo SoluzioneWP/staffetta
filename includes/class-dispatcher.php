@@ -34,7 +34,7 @@ class Staffetta_Dispatcher
   public static function track(array $event, string $source, array $ctx, string $ref = '', bool $async = true): int
   {
     $settings = Staffetta_Plugin::instance()->settings;
-    if (! $settings->get('enabled')) {
+    if (! $settings->get('enabled') || ! $settings->get('meta_enabled')) {
       return 0;
     }
 
@@ -106,6 +106,10 @@ class Staffetta_Dispatcher
     $id  = (int) $id;
     $row = Staffetta_Events::get($id);
     if (! $row || in_array($row->status, ['sent', 'no_consent', 'browser'], true)) {
+      return;
+    }
+    if ($row->channel === Staffetta_GA4::CHANNEL) {
+      Staffetta_GA4::send_row($row);
       return;
     }
 
@@ -199,7 +203,7 @@ class Staffetta_Dispatcher
     return $token !== '' ? str_replace($token, '***', $message) : $message;
   }
 
-  private static function fail(object $row, int $attempts, int $code, string $message, string $trace, bool $retryable): void
+  public static function fail(object $row, int $attempts, int $code, string $message, string $trace, bool $retryable): void
   {
     $id        = (int) $row->id;
     $can_retry = $retryable && $attempts < self::MAX_ATTEMPTS && function_exists('as_schedule_single_action') && $row->event_name !== 'PageView';
@@ -228,7 +232,7 @@ class Staffetta_Dispatcher
   public static function resend(int $id): void
   {
     $row = Staffetta_Events::get($id);
-    if (! $row || $row->channel !== 'server' || $row->status === 'sent') {
+    if (! $row || ! in_array($row->channel, ['server', Staffetta_GA4::CHANNEL], true) || $row->status === 'sent') {
       return;
     }
     Staffetta_Events::update($id, ['status' => 'queued', 'attempts' => 0]);

@@ -12,7 +12,7 @@ if (! defined('ABSPATH')) {
 $st        = $stats['by_status'];
 $count     = static fn(string $k) => isset($st[$k]) ? (int) $st[$k]->n : 0;
 $total     = array_sum(array_map(static fn($r) => (int) $r->n, $st));
-$ok        = $count('sent') + $count('browser');
+$ok        = $count('sent') + $count('browser') + $count('unconfirmed');
 $errors    = $count('error');
 $waiting   = $count('queued') + $count('retrying');
 $attempted = $count('sent') + $errors;
@@ -41,7 +41,7 @@ $periods = [1 => __('24 ore', 'staffetta'), 7 => __('7 giorni', 'staffetta'), 30
   <div class="stf-kpi">
     <span class="stf-kpi__label"><?php esc_html_e('Eventi registrati', 'staffetta'); ?></span>
     <span class="stf-kpi__value"><?php echo esc_html(number_format_i18n($total)); ?></span>
-    <span class="stf-kpi__sub"><?php echo esc_html(sprintf(__('%s dal server, %s dal browser', 'staffetta'), number_format_i18n($total - $count('browser')), number_format_i18n($count('browser')))); ?></span>
+    <span class="stf-kpi__sub"><?php echo esc_html(sprintf(__('%s dal server, %s dal browser', 'staffetta'), number_format_i18n($total - $count('browser') - $count('unconfirmed')), number_format_i18n($count('browser') + $count('unconfirmed')))); ?></span>
   </div>
   <div class="stf-kpi">
     <span class="stf-kpi__label"><?php esc_html_e('Ricevuti da Meta (server)', 'staffetta'); ?></span>
@@ -126,7 +126,7 @@ for ($i = $span - 1; $i >= 0; $i--) {
       <?php foreach ($stats['by_event'] as $r) : ?>
         <li>
           <a class="stf-bars__label" href="<?php echo esc_url(Staffetta_Admin::url('events', ['event_name' => $r->event_name, 'channel' => $r->channel, 'days' => $days])); ?>">
-            <?php echo esc_html($r->event_name); ?> <small><?php echo esc_html($r->channel === 'browser' ? 'Pixel' : 'Server'); ?></small>
+            <?php echo esc_html($r->event_name); ?> <small><?php echo esc_html(Staffetta_Admin::channel_label($r->channel)); ?></small>
           </a>
           <span class="stf-bars__track"><span class="stf-bars__fill" style="width:<?php echo esc_attr(round($r->n / $max_e * 100, 2)); ?>%"></span></span>
           <span class="stf-bars__value"><?php echo esc_html(number_format_i18n((int) $r->n)); ?> <small><?php echo esc_html(sprintf(__('%s ok', 'staffetta'), number_format_i18n((int) $r->ok))); ?></small></span>
@@ -251,7 +251,7 @@ for ($i = $span - 1; $i >= 0; $i--) {
           <td><strong><?php echo esc_html($r->event_name); ?></strong> <small><?php echo esc_html($r->object_ref); ?></small></td>
           <td><?php echo esc_html(Staffetta_Admin::source_label($r->source, $r->channel)); ?></td>
           <td><?php echo esc_html(Staffetta_Admin::campaign_label($r)); ?></td>
-          <td><?php echo Staffetta_Admin::status_badge($r->status); // phpcs:ignore -- già escapato ?></td>
+          <td><?php echo Staffetta_Admin::status_badge($r->status, $r->channel); // phpcs:ignore -- già escapato ?></td>
         </tr>
       <?php endforeach; ?>
     </tbody>
