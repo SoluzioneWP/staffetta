@@ -98,31 +98,36 @@
     return perf && typeof perf.now === 'function' ? perf.now() : 0;
   }
 
+  /** La richiesta vista (la voce di Performance), o null. */
   function netSeen(test) {
-    if (!perf) return false;
+    if (!perf) return null;
     var list = perf.getEntriesByType('resource');
-    for (var i = list.length - 1; i >= 0; i--) if (test(list[i])) return true;
-    return false;
+    for (var i = list.length - 1; i >= 0; i--) if (test(list[i])) return list[i];
+    return null;
   }
 
   var netPending = [];
 
-  /** Aspetta la richiesta fino a ms millisecondi; se la pagina si chiude, risponde subito. */
+  /**
+   * Aspetta la richiesta fino a ms millisecondi; se la pagina si chiude,
+   * risponde subito. done(ok, voce della richiesta o null).
+   */
   function netWait(test, ms, done) {
     var end = Date.now() + ms;
     var finished = false;
     var timer = null;
-    function finish(ok) {
+    function finish(entry) {
       if (finished) return;
       finished = true;
       if (timer) clearInterval(timer);
       var i = netPending.indexOf(check);
       if (i !== -1) netPending.splice(i, 1);
-      done(ok);
+      done(!!entry, entry);
     }
     function check(force) {
-      if (netSeen(test)) finish(true);
-      else if (force === true || Date.now() > end) finish(false);
+      var entry = netSeen(test);
+      if (entry) finish(entry);
+      else if (force === true || Date.now() > end) finish(null);
     }
     netPending.push(check);
     timer = setInterval(check, 300);
@@ -159,6 +164,16 @@
       return u.indexOf('&en=' + name + '&') !== -1 || u.slice(-(name.length + 4)) === '&en=' + name ||
         (t0 > 0 && e.startTime >= t0);
     };
+  }
+
+  /**
+   * Consenso con cui è partita una richiesta di GA4: gcs=G1<ad_storage><analytics_storage>
+   * (G100 senza consenso, G101 o G111 con il consenso per le statistiche).
+   * Senza gcs (consenso non gestito) vale quello che si sa nel browser.
+   */
+  function gaRequestConsent(entry, fallback) {
+    var m = entry && /[?&]gcs=G1[0-9]([0-9])/.exec(entry.name || '');
+    return m ? m[1] === '1' : fallback;
   }
 
   function capture() {
@@ -207,10 +222,11 @@
     // null = non si aspetta niente; '' = in attesa.
     var px = cfg.pixel && typeof window.fbq === 'function' ? '' : null;
     var gs = ga ? '' : null;
+    var gsConsent = false;
     var sent = false;
 
     // Il PageView del server parte quando si sa se Pixel e GA4 sono usciti
-    // (al massimo 5 secondi, o subito se la pagina si chiude).
+    // (al massimo 5 secondi per il Pixel e 10 per GA4, che raggruppa gli eventi, o subito se la pagina si chiude).
     function send() {
       if (sent || px === '' || gs === '') return;
       sent = true;
@@ -221,7 +237,7 @@
       data.append('staf_fbc', getCookie('_fbc'));
       data.append('staf_px', px || '');
       data.append('staf_ga', gs || '');
-      data.append('staf_ga_consent', gaGranted ? '1' : '0');
+      data.append('staf_ga_consent', gsConsent ? '1' : '0');
       data.append('referrer', location.href);
       navigator.sendBeacon(cfg.ajax, data);
     }
@@ -230,9 +246,14 @@
       netWait(pxTest('PageView', id, t0), 5000, function (ok) { px = ok ? 'seen' : 'unconfirmed'; send(); });
     }
     if (gs === '') {
-      // page_view parte da gtag('config'): se il tag non è di Staffetta e non
-      // si vede, non si sa se sul sito c'è, quindi niente riga.
-      netWait(gaTest('page_view', 0), 5000, function (ok) { gs = ok ? 'seen' : (ga.load ? 'unconfirmed' : null); send(); });
+      // Il tag di Staffetta manda page_view solo con il consenso per GA4
+      // (gaPageView): senza, non parte e non c'è riga. Se il tag non è di
+      // Staffetta e non si vede, non si sa se sul sito c'è: niente riga.
+      netWait(gaTest('page_view', 0), 10000, function (ok, entry) {
+        gsConsent = gaRequestConsent(entry, gaGranted);
+        gs = ok ? 'seen' : (ga.load && (gaGranted || !cfg.consentRequired) ? 'unconfirmed' : null);
+        send();
+      });
     }
     send();
   }
@@ -270,10 +291,13 @@
     // scadere di event_timeout: conta solo se arriva prima.
     params.event_callback = function () { if (Date.now() - start < timeout - 100) confirmed = true; };
     params.event_timeout = timeout;
+    // Consenso al momento della chiamata: se il visitatore accetta nei secondi
+    // dopo, l'evento è comunque partito senza cookie.
+    var consent = gaGranted;
     window.gtag('event', entry.name, params);
-    netWait(gaTest(entry.name, t0), 5000, function (ok) {
-      logBrowser('ga4_web', entry.name, entry.id, p, ga.platform === 'woo' ? 'woocommerce' : ga.platform, gaGranted,
-        ok ? 'seen' : (confirmed ? 'callback' : 'unconfirmed'));
+    netWait(gaTest(entry.name, t0), 10000, function (ok, req) {
+      logBrowser('ga4_web', entry.name, entry.id, p, ga.platform === 'woo' ? 'woocommerce' : ga.platform,
+        gaRequestConsent(req, consent), ok ? 'seen' : (confirmed ? 'callback' : 'unconfirmed'));
     });
   }
 
@@ -370,6 +394,19 @@
     gaPage();
   }
 
+  /**
+   * page_view del tag di Staffetta con il consenso richiesto: il config non la
+   * manda (send_page_view:false), parte qui quando c'è il consenso per GA4,
+   * anche se il visitatore accetta sulla pagina dopo averla aperta.
+   */
+  var gaPvSent = false;
+
+  function gaPageView() {
+    if (gaPvSent || !ga || !ga.load || !cfg.consentRequired || typeof window.gtag !== 'function') return;
+    gaPvSent = true;
+    window.gtag('event', 'page_view', { send_to: ga.id });
+  }
+
   function gaGrant() {
     if (!ga || gaGranted) return;
     gaGranted = true;
@@ -378,6 +415,7 @@
     if (ga.load && cfg.consentRequired && typeof window.gtag === 'function') {
       window.gtag('consent', 'update', { analytics_storage: 'granted' });
       if (typeof window.wp_has_consent === 'function' && window.wp_has_consent(ga.ads || 'marketing')) gaAds(true);
+      gaPageView();
       if (window.StaffettaGA && !document.querySelector('script[src^="https://www.googletagmanager.com/gtag/js"]')) {
         var s = document.createElement('script');
         s.async = true;
