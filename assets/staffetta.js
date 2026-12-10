@@ -186,12 +186,26 @@
     gaEvent(ga.page, p);
   }
 
+  /** Consenso pubblicitario per Google (ad_storage, ad_user_data, ad_personalization). */
+  function gaAds(allowed) {
+    if (!ga || !ga.load || !cfg.consentRequired || typeof window.gtag !== 'function') return;
+    var v = allowed ? 'granted' : 'denied';
+    window.gtag('consent', 'update', { ad_storage: v, ad_user_data: v, ad_personalization: v });
+  }
+
   function gaGrant() {
     if (!ga || gaGranted) return;
     gaGranted = true;
-    // Tag caricato da Staffetta in Consent Mode: ora si può misurare.
+    // Tag caricato da Staffetta: gtag.js parte solo ora, dopo il consenso.
     if (ga.load && cfg.consentRequired && typeof window.gtag === 'function') {
       window.gtag('consent', 'update', { analytics_storage: 'granted' });
+      if (typeof window.wp_has_consent === 'function' && window.wp_has_consent(ga.ads || 'marketing')) gaAds(true);
+      if (window.StaffettaGA && !document.querySelector('script[src^="https://www.googletagmanager.com/gtag/js"]')) {
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = window.StaffettaGA;
+        document.head.appendChild(s);
+      }
     }
     gaPage();
   }
@@ -339,6 +353,7 @@
     var changed = (e && e.detail) || {};
     if (changed[category] === 'allow') grant();
     if (ga && changed[ga.category] === 'allow') gaGrant();
+    if (ga && gaGranted && changed[ga.ads || 'marketing']) gaAds(changed[ga.ads || 'marketing'] === 'allow');
   });
 
   // ── Form di Elementor 4 ───────────────────────────────────────────────────

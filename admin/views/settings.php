@@ -36,7 +36,7 @@ $checks = [
   [
     'ok'    => defined('GOOGLESITEKIT_VERSION'),
     'label' => 'Site Kit by Google',
-    'yes'   => __('Attivo: carica già il tag GA4, Staffetta lo usa per gli eventi dal browser (lascia spento “Carica il tag GA4”).', 'staffetta'),
+    'yes'   => __('Attivo: se carica lui il tag GA4, Staffetta lo usa per gli eventi dal browser; se accendi “Carica il tag GA4”, spegni in Site Kit “Posiziona il tag”.', 'staffetta'),
     'no'    => __('Non attivo: se il tag GA4 non è caricato da altri, accendi “Carica il tag GA4”.', 'staffetta'),
   ],
   [
@@ -123,7 +123,7 @@ $checks = [
         <p class="description"><?php esc_html_e('Come per il Pixel: senza questo consenso gli eventi GA4 non partono e il purchase compare nel registro come “Senza consenso”. Vale solo con la WP Consent API attiva.', 'staffetta'); ?></p>
       </div>
       <label class="stf-switch"><input type="checkbox" name="<?php echo $name('ga4_load_tag'); ?>" value="1" <?php checked($s['ga4_load_tag'], 1); ?>>
-        <span><strong><?php esc_html_e('Carica il tag GA4', 'staffetta'); ?></strong> — <?php esc_html_e('solo se nessun altro lo carica (Site Kit, tema, Google Tag Manager): altrimenti le visite vengono contate due volte', 'staffetta'); ?></span></label>
+        <span><strong><?php esc_html_e('Carica il tag GA4', 'staffetta'); ?></strong> — <?php esc_html_e('page view, misurazione avanzata dello stream ed eventi ecommerce da un solo tag, che con la WP Consent API parte solo dopo il consenso. Se il tag lo carica già Site Kit, spegni lì “Posiziona il tag” (Site Kit → Impostazioni → Analytics), senza disattivare Site Kit: altrimenti le visite vengono contate due volte', 'staffetta'); ?></span></label>
     </section>
 
     <section class="stf-card">

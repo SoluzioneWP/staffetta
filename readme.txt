@@ -4,7 +4,7 @@ Tags: conversions api, meta pixel, google analytics 4, server-side tracking, woo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.0
+Stable tag: 0.5.1
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,10 @@ A dashboard shows which events were sent, where they came from, which campaigns 
 When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.5.1 =
+* Google Analytics 4 caricato da Staffetta ("Carica il tag GA4"): con il consenso richiesto parte solo dopo il consenso della categoria GA4, come il Pixel (gtag.js caricato da staffetta.js; prima nessuna richiesta a Google). Il config manda la page_view e la misurazione avanzata dello stream. Complianz non blocca la coda di gtag di Staffetta.
+* Il consenso marketing aggiorna ad_storage, ad_user_data e ad_personalization di Google.
 
 = 0.5.0 =
 * Google Analytics 4: eventi ecommerce raccomandati per Tutor LMS e WooCommerce. Dal browser, con il tag GA4 già presente (es. Site Kit) o caricato da Staffetta: view_item_list, view_item, add_to_cart, view_cart, begin_checkout, add_payment_info. Dal server, con il Measurement Protocol: purchase quando l'ordine è pagato (anche dal webhook di Paddle) e refund quando viene rimborsato, legati a client_id e sessione GA4 del cliente letti al checkout.
