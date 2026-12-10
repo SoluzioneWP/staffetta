@@ -122,8 +122,16 @@ $checks = [
         </select>
         <p class="description"><?php esc_html_e('Come per il Pixel: senza questo consenso gli eventi GA4 non partono e il purchase compare nel registro come “Senza consenso”. Vale solo con la WP Consent API attiva.', 'staffetta'); ?></p>
       </div>
+      <div class="stf-field">
+        <label for="stf_ga4_mode"><?php esc_html_e('Consent Mode (solo con “Carica il tag GA4”)', 'staffetta'); ?></label>
+        <select id="stf_ga4_mode" name="<?php echo $name('ga4_consent_mode'); ?>">
+          <option value="advanced" <?php selected($s['ga4_consent_mode'], 'advanced'); ?>><?php esc_html_e('Avanzato: il tag parte sempre, senza consenso manda solo segnali senza cookie', 'staffetta'); ?></option>
+          <option value="basic" <?php selected($s['ga4_consent_mode'], 'basic'); ?>><?php esc_html_e('Di base: il tag parte solo dopo il consenso, come il Pixel', 'staffetta'); ?></option>
+        </select>
+        <p class="description"><?php esc_html_e('Con l’avanzato GA4 stima le visite e le conversioni di chi non accetta. Purchase e refund dal server partono comunque solo con il consenso.', 'staffetta'); ?></p>
+      </div>
       <label class="stf-switch"><input type="checkbox" name="<?php echo $name('ga4_load_tag'); ?>" value="1" <?php checked($s['ga4_load_tag'], 1); ?>>
-        <span><strong><?php esc_html_e('Carica il tag GA4', 'staffetta'); ?></strong> — <?php esc_html_e('page view, misurazione avanzata dello stream ed eventi ecommerce da un solo tag, che con la WP Consent API parte solo dopo il consenso. Se il tag lo carica già Site Kit, spegni lì “Posiziona il tag” (Site Kit → Impostazioni → Analytics), senza disattivare Site Kit: altrimenti le visite vengono contate due volte', 'staffetta'); ?></span></label>
+        <span><strong><?php esc_html_e('Carica il tag GA4', 'staffetta'); ?></strong> — <?php esc_html_e('page view, misurazione avanzata dello stream ed eventi ecommerce da un solo tag, con il Consent Mode scelto qui sopra. Se il tag lo carica già Site Kit, spegni lì “Posiziona il tag” (Site Kit → Impostazioni → Analytics), senza disattivare Site Kit: altrimenti le visite vengono contate due volte', 'staffetta'); ?></span></label>
     </section>
 
     <section class="stf-card">

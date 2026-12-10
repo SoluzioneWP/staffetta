@@ -102,14 +102,23 @@ class Staffetta_GA4
 
   // --- Tag nel browser ---
 
+  /** Consent Mode: "advanced" carica sempre il tag (segnali senza cookie prima del consenso), "basic" solo dopo. */
+  public static function advanced(): bool
+  {
+    return self::settings()->get('ga4_consent_mode') !== 'basic';
+  }
+
   /**
    * Carica il tag GA4 solo se richiesto: di solito c'è già (Site Kit) e
    * caricarlo due volte raddoppierebbe le visite. Il config manda la
    * page_view (e la misurazione avanzata impostata nello stream GA4).
    *
-   * Con il consenso richiesto vale la stessa regola del Pixel: qui c'è solo
-   * la coda di gtag (dataLayer), gtag.js lo carica staffetta.js dopo il
-   * consenso della categoria GA4. Prima del consenso a Google non parte nulla.
+   * Con il consenso richiesto:
+   * - Consent Mode avanzato: gtag.js parte subito con tutti i consensi
+   *   "denied", quindi GA4 riceve solo segnali senza cookie finché il
+   *   visitatore non accetta; staffetta.js aggiorna il consenso.
+   * - Consent Mode di base: qui c'è solo la coda di gtag, gtag.js lo carica
+   *   staffetta.js dopo il consenso, come il Pixel.
    */
   public static function print_tag(): void
   {
@@ -118,28 +127,33 @@ class Staffetta_GA4
     }
     $id       = self::measurement_id();
     $required = Staffetta_Consent::required();
-    $src      = 'https://www.googletagmanager.com/gtag/js?id=' . rawurlencode($id);
+    $src      = self::tag_src();
     ?>
 <!-- Staffetta: Google Analytics 4 --><!--noptimize-->
-<?php if (! $required) : ?>
-<script async src="<?php echo esc_url($src); ?>"></script>
-<?php endif; ?>
 <script data-noptimize="1">
 window.StaffettaGA=<?php echo wp_json_encode($src); ?>;
 window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
 <?php if ($required) : ?>
-gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',wait_for_update:500});
 <?php endif; ?>
 gtag('js',new Date());
 gtag('config',<?php echo wp_json_encode($id); ?>);
 </script>
+<?php if (! $required || self::advanced()) : ?>
+<script async data-noptimize="1" src="<?php echo esc_url($src); ?>"></script>
+<?php endif; ?>
 <!--/noptimize--><!-- /Staffetta -->
     <?php
   }
 
+  private static function tag_src(): string
+  {
+    return 'https://www.googletagmanager.com/gtag/js?id=' . rawurlencode(self::measurement_id());
+  }
+
   /**
-   * Complianz non deve bloccare la coda di gtag di Staffetta: il tag parte
-   * solo dopo il consenso, lo carica staffetta.js.
+   * Complianz non deve bloccare il tag di Staffetta: il consenso lo gestisce
+   * già lei (Consent Mode avanzato, o gtag.js caricato solo al consenso).
    */
   public static function complianz_whitelist($tags)
   {
@@ -147,6 +161,7 @@ gtag('config',<?php echo wp_json_encode($id); ?>);
       return $tags;
     }
     $tags[] = 'window.StaffettaGA';
+    $tags[] = self::tag_src();
     return $tags;
   }
 
@@ -163,6 +178,7 @@ gtag('config',<?php echo wp_json_encode($id); ?>);
       'category' => self::category(),
       'load'     => (bool) self::settings()->get('ga4_load_tag'),
       'ads'      => 'marketing',
+      'mode'     => self::advanced() ? 'advanced' : 'basic',
       'page'     => '',
       'currency' => '',
       'items'    => [],

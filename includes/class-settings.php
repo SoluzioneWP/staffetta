@@ -62,6 +62,7 @@ class Staffetta_Settings
       'ga4_api_secret'       => '',
       'ga4_load_tag'         => 0,
       'ga4_consent_category' => 'statistics',
+      'ga4_consent_mode'     => 'advanced',
     ];
   }
 
@@ -141,6 +142,8 @@ class Staffetta_Settings
 
     $ga_category                 = $input['ga4_consent_category'] ?? 'statistics';
     $out['ga4_consent_category'] = in_array($ga_category, ['marketing', 'statistics', 'statistics-anonymous', 'preferences', 'functional'], true) ? $ga_category : 'statistics';
+
+    $out['ga4_consent_mode'] = ($input['ga4_consent_mode'] ?? 'advanced') === 'basic' ? 'basic' : 'advanced';
 
     $days                  = isset($input['retention_days']) ? (int) $input['retention_days'] : 90;
     $out['retention_days'] = max(7, min(730, $days));

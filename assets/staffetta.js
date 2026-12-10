@@ -140,8 +140,17 @@
     }, 500);
   }
 
+  /**
+   * Con il tag di Staffetta in Consent Mode avanzato gli eventi partono anche
+   * prima del consenso: gtag li manda senza cookie finché il visitatore non
+   * accetta. Negli altri casi aspettano il consenso.
+   */
+  function gaCanSend() {
+    return gaGranted || (ga && ga.load && ga.mode === 'advanced');
+  }
+
   function gaEvent(name, params) {
-    if (!ga || !gaGranted) return;
+    if (!ga || !gaCanSend()) return;
     var p = { send_to: ga.id };
     for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) p[k] = params[k];
     gaQueue.push(['event', name, p]);
@@ -193,10 +202,19 @@
     window.gtag('consent', 'update', { ad_storage: v, ad_user_data: v, ad_personalization: v });
   }
 
+  var gaPageSent = false;
+
+  function gaPageOnce() {
+    if (gaPageSent) return;
+    gaPageSent = true;
+    gaPage();
+  }
+
   function gaGrant() {
     if (!ga || gaGranted) return;
     gaGranted = true;
-    // Tag caricato da Staffetta: gtag.js parte solo ora, dopo il consenso.
+    // Tag caricato da Staffetta: consenso aggiornato e, in Consent Mode di
+    // base, gtag.js caricato solo ora.
     if (ga.load && cfg.consentRequired && typeof window.gtag === 'function') {
       window.gtag('consent', 'update', { analytics_storage: 'granted' });
       if (typeof window.wp_has_consent === 'function' && window.wp_has_consent(ga.ads || 'marketing')) gaAds(true);
@@ -207,7 +225,7 @@
         document.head.appendChild(s);
       }
     }
-    gaPage();
+    gaPageOnce();
   }
 
   function gaPaymentInfo(method) {
@@ -344,6 +362,9 @@
   }
 
   checkConsent();
+  // Consent Mode avanzato: l'evento della pagina parte subito, senza cookie
+  // finché non c'è il consenso.
+  if (ga && !gaGranted && gaCanSend()) gaPageOnce();
   if ((!granted || (ga && !gaGranted)) && cfg.consentRequired && typeof window.wp_has_consent !== 'function') {
     document.addEventListener('DOMContentLoaded', checkConsent);
     window.addEventListener('load', checkConsent);
