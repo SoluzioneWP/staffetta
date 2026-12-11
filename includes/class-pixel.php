@@ -175,20 +175,26 @@ fbq('track','PageView',{},{eventID:window.StaffettaPV});
     Staffetta_Events::insert(Staffetta_Dispatcher::row($event, $source, $ctx, $ref, 'browser', 'browser'));
   }
 
+  /** Eventi rimandati alla prossima pagina dell'utente (meta utente). */
+  const DEFERRED_META = '_staffetta_px';
+
   /**
    * Per eventi che avvengono prima di un redirect (es. iscrizione a un corso):
-   * li salva per l'utente e li stampa alla prossima pagina che visita.
+   * li salva per l'utente e li stampa alla prossima pagina che visita, entro
+   * un'ora. Stanno nei meta dell'utente, che WordPress ha già in memoria per
+   * l'utente collegato: leggerli a ogni pagina non costa query (con un
+   * transient erano due query a pagina per ogni utente collegato).
    */
   public static function defer(int $user_id, string $name, string $event_id, array $custom_data, string $source, string $ref): void
   {
     if (! self::active() || $user_id <= 0) {
       return;
     }
-    $key       = 'staffetta_px_' . $user_id;
-    $pending   = get_transient($key);
+    $until     = time() + HOUR_IN_SECONDS;
+    $pending   = get_user_meta($user_id, self::DEFERRED_META, true);
     $pending   = is_array($pending) ? $pending : [];
-    $pending[] = compact('name', 'event_id', 'custom_data', 'source', 'ref');
-    set_transient($key, array_slice($pending, -10), HOUR_IN_SECONDS);
+    $pending[] = compact('name', 'event_id', 'custom_data', 'source', 'ref', 'until');
+    update_user_meta($user_id, self::DEFERRED_META, array_slice($pending, -10));
   }
 
   public static function print_queue(): void
@@ -199,11 +205,13 @@ fbq('track','PageView',{},{eventID:window.StaffettaPV});
 
     $user_id = get_current_user_id();
     if ($user_id) {
-      $pending = get_transient('staffetta_px_' . $user_id);
+      $pending = get_user_meta($user_id, self::DEFERRED_META, true);
       if (is_array($pending) && $pending) {
-        delete_transient('staffetta_px_' . $user_id);
+        delete_user_meta($user_id, self::DEFERRED_META);
         foreach ($pending as $p) {
-          self::add($p['name'], $p['event_id'], (array) $p['custom_data'], $p['source'], $p['ref']);
+          if ((int) ($p['until'] ?? 0) >= time()) {
+            self::add($p['name'], $p['event_id'], (array) $p['custom_data'], $p['source'], $p['ref']);
+          }
         }
       }
     }

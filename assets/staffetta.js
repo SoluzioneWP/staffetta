@@ -98,15 +98,29 @@
     return perf && typeof perf.now === 'function' ? perf.now() : 0;
   }
 
+  function netEntries() {
+    return perf ? perf.getEntriesByType('resource') : [];
+  }
+
   /** La richiesta vista (la voce di Performance), o null. */
-  function netSeen(test) {
-    if (!perf) return null;
-    var list = perf.getEntriesByType('resource');
+  function netSeen(test, list) {
     for (var i = list.length - 1; i >= 0; i--) if (test(list[i])) return list[i];
     return null;
   }
 
+  // Tutte le attese condividono un solo timer e una sola lettura delle
+  // richieste per giro, che si ferma quando non c'è più niente da aspettare.
   var netPending = [];
+  var netTimer = null;
+
+  function netTick(force) {
+    var list = netEntries();
+    netPending.slice().forEach(function (check) { check(list, force); });
+    if (!netPending.length && netTimer) {
+      clearInterval(netTimer);
+      netTimer = null;
+    }
+  }
 
   /**
    * Aspetta la richiesta fino a ms millisecondi; se la pagina si chiude,
@@ -114,28 +128,21 @@
    */
   function netWait(test, ms, done) {
     var end = Date.now() + ms;
-    var finished = false;
-    var timer = null;
-    function finish(entry) {
-      if (finished) return;
-      finished = true;
-      if (timer) clearInterval(timer);
+    function check(list, force) {
+      var entry = netSeen(test, list);
+      if (!entry && force !== true && Date.now() <= end) return;
       var i = netPending.indexOf(check);
-      if (i !== -1) netPending.splice(i, 1);
+      if (i === -1) return;
+      netPending.splice(i, 1);
       done(!!entry, entry);
     }
-    function check(force) {
-      var entry = netSeen(test);
-      if (entry) finish(entry);
-      else if (force === true || Date.now() > end) finish(null);
-    }
     netPending.push(check);
-    timer = setInterval(check, 300);
-    check();
+    check(netEntries());
+    if (netPending.indexOf(check) !== -1 && !netTimer) netTimer = setInterval(netTick, 300);
   }
 
   function netFlush() {
-    netPending.slice().forEach(function (check) { check(true); });
+    if (netPending.length) netTick(true);
   }
   window.addEventListener('pagehide', netFlush);
   document.addEventListener('visibilitychange', function () {
@@ -508,24 +515,34 @@
   if (tutor || tutorGa) {
     // AddToCart: Tutor sostituisce il pulsante con "Vedi carrello" quando
     // l'aggiunta riesce; il server controlla che il corso sia davvero nel carrello.
+    // L'osservatore della pagina si accende solo dopo il clic e si spegne
+    // appena trova il pulsante o dopo 20 secondi.
     var pending = null;
+    var cartWatch = null;
+    function stopCartWatch() {
+      pending = null;
+      if (cartWatch) {
+        cartWatch.disconnect();
+        cartWatch = null;
+      }
+    }
     document.addEventListener('click', function (e) {
       var btn = e.target && e.target.closest ? e.target.closest('.tutor-native-add-to-cart') : null;
-      if (btn && btn.dataset.courseId) pending = { course: btn.dataset.courseId, until: Date.now() + 20000 };
-    }, true);
-    if (typeof MutationObserver === 'function') {
-      new MutationObserver(function () {
-        if (!pending) return;
-        if (Date.now() > pending.until) { pending = null; return; }
+      if (!btn || !btn.dataset.courseId) return;
+      pending = { course: btn.dataset.courseId, until: Date.now() + 20000 };
+      if (cartWatch || typeof MutationObserver !== 'function') return;
+      cartWatch = new MutationObserver(function () {
+        if (!pending || Date.now() > pending.until) { stopCartWatch(); return; }
         if (document.querySelector('[data-cy="tutor-native-view-cart"]')) {
           var course = pending.course;
-          pending = null;
+          stopCartWatch();
           var cartId = newId();
           tutorEvent('AddToCart', course, cartId);
           gaAddToCart(course, 1, cartId);
         }
-      }).observe(document.documentElement, { childList: true, subtree: true });
-    }
+      });
+      cartWatch.observe(document.documentElement, { childList: true, subtree: true });
+    }, true);
 
     // AddPaymentInfo: all'invio del checkout l'event_id va nel form, così
     // l'evento del server (creato con l'ordine) ha lo stesso del Pixel.

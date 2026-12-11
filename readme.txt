@@ -4,7 +4,7 @@ Tags: conversions api, meta pixel, google analytics 4, server-side tracking, woo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.6
+Stable tag: 0.5.7
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,13 @@ A dashboard shows which events were sent, where they came from, which campaigns 
 When the WP Consent API is active, the Pixel, the attribution cookies and the server events wait for the visitor's consent in the category you choose. Personal data is hashed before it leaves your site. When Action Scheduler is available (it ships with WooCommerce), events are sent in the background and temporary errors from Meta are retried up to three times.
 
 == Changelog ==
+
+= 0.5.7 =
+* Prestazioni: le chiamate in background che partono a ogni visita (PageView dal server, eventi di Tutor, registro degli eventi del browser) non caricano più l'area di amministrazione di WordPress né gli admin_init degli altri plugin. Indirizzo e campi restano gli stessi, quindi funzionano anche le pagine in cache.
+* Prestazioni: una query in meno a ogni pagina (la versione del database ora è caricata con le altre impostazioni) e due in meno a ogni pagina per gli utenti collegati (gli eventi del Pixel rimandati alla pagina dopo stanno nei dati dell'utente invece che in un transient).
+* Prestazioni: ogni invio a Meta scrive l'esito con una sola query invece di due o tre; sui server LiteSpeed la risposta al browser si chiude prima dell'invio a Meta, come già con PHP-FPM.
+* Prestazioni: nelle pagine di Tutor LMS carrello, pagina di checkout e prezzi dei corsi si leggono una volta sola per il Pixel e per GA4.
+* Prestazioni nel browser: un solo timer per controllare le richieste uscite verso Meta e Google, e l'osservatore della pagina per l'aggiunta al carrello di Tutor è acceso solo dopo il clic sul pulsante.
 
 = 0.5.6 =
 * Pixel di Meta con il consenso richiesto: a chi aveva già accettato i cookie il Pixel a volte non mandava niente, né il PageView né gli altri eventi della pagina. Staffetta dava il consenso al Pixel prima che la libreria di Meta fosse caricata e quel consenso andava perso. Ora lo ripete appena la libreria è pronta. Il server mandava comunque gli eventi a Meta.

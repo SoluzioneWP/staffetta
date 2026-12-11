@@ -52,9 +52,7 @@ class Staffetta_Pageview_Collector
       self::record_browser($event['event_id'] ?? '', $ctx, $url);
 
       // Il browser non aspetta Meta.
-      if (function_exists('fastcgi_finish_request')) {
-        fastcgi_finish_request();
-      }
+      Staffetta_Plugin::finish_request();
       Staffetta_Dispatcher::track($event, 'pageview', $ctx, '', false);
     }
     exit;

@@ -10,7 +10,7 @@ if (! defined('ABSPATH')) {
  */
 class Staffetta_Installer
 {
-  const DB_VERSION        = '2';
+  const DB_VERSION        = '3';
   const DB_VERSION_OPTION = 'staffetta_db_version';
   const CRON_HOOK         = 'staffetta_daily_cleanup';
 
@@ -29,6 +29,9 @@ class Staffetta_Installer
 
   /**
    * Eseguito a ogni caricamento: crea o aggiorna la tabella solo se serve.
+   * L'opzione con la versione è caricata insieme alle altre (autoload): fino
+   * alla 0.5.6 non lo era e costava una query a ogni pagina. La versione 3
+   * non cambia le tabelle, serve a riscriverla così.
    */
   public static function maybe_upgrade(): void
   {
@@ -39,7 +42,7 @@ class Staffetta_Installer
     Staffetta_Stats::create_tables();
     Staffetta_Importer::prepare(); // prima: se c'è la 0.9, le sue impostazioni sono le più recenti
     self::migrate_settings();
-    update_option(self::DB_VERSION_OPTION, self::DB_VERSION, false);
+    update_option(self::DB_VERSION_OPTION, self::DB_VERSION, true);
     if (! wp_next_scheduled(self::CRON_HOOK)) {
       wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', self::CRON_HOOK);
     }

@@ -134,10 +134,12 @@ class Staffetta_Dispatcher
 
     $body      = ['data' => [$event]];
     $test_code = (string) $settings->get('test_event_code');
+    // Durata e "di test" si scrivono insieme all'esito: una query sola.
+    $extra = [];
     if ($test_code !== '') {
       $body['test_event_code'] = $test_code;
-      Staffetta_Events::update($id, ['is_test' => 1]);
-      $row->is_test = 1;
+      $extra['is_test']        = 1;
+      $row->is_test            = 1;
     }
 
     $body = apply_filters('staffetta_meta_payload', $body, $event);
@@ -153,11 +155,10 @@ class Staffetta_Dispatcher
       'headers' => ['Content-Type' => 'application/json'],
       'body'    => wp_json_encode(array_merge($body, ['access_token' => $token])),
     ]);
-    $ms = (int) round((microtime(true) - $start) * 1000);
-    Staffetta_Events::update($id, ['duration_ms' => $ms]);
+    $extra['duration_ms'] = (int) round((microtime(true) - $start) * 1000);
 
     if (is_wp_error($response)) {
-      self::fail($row, $attempts, 0, 'Connessione non riuscita: ' . self::mask($response->get_error_message(), $token), '', true);
+      self::fail($row, $attempts, 0, 'Connessione non riuscita: ' . self::mask($response->get_error_message(), $token), '', true, $extra);
       return;
     }
 
@@ -166,7 +167,7 @@ class Staffetta_Dispatcher
     $resp = is_array($resp) ? $resp : [];
 
     if ($code >= 200 && $code < 300) {
-      $update = [
+      $update = $extra + [
         'status'          => 'sent',
         'attempts'        => $attempts,
         'http_code'       => $code,
@@ -194,7 +195,7 @@ class Staffetta_Dispatcher
     }
 
     $retryable = $code >= 500 || $code === 429 || ! empty($err['is_transient']);
-    self::fail($row, $attempts, $code, self::mask($message, $token), (string) ($err['fbtrace_id'] ?? ($resp['fbtrace_id'] ?? '')), $retryable);
+    self::fail($row, $attempts, $code, self::mask($message, $token), (string) ($err['fbtrace_id'] ?? ($resp['fbtrace_id'] ?? '')), $retryable, $extra);
   }
 
   /** Meta a volte ripete il token nel messaggio d'errore quando è malformato. */
@@ -203,12 +204,15 @@ class Staffetta_Dispatcher
     return $token !== '' ? str_replace($token, '***', $message) : $message;
   }
 
-  public static function fail(object $row, int $attempts, int $code, string $message, string $trace, bool $retryable): void
+  /**
+   * @param array $extra Altre colonne da scrivere nella stessa query (es. duration_ms).
+   */
+  public static function fail(object $row, int $attempts, int $code, string $message, string $trace, bool $retryable, array $extra = []): void
   {
     $id        = (int) $row->id;
     $can_retry = $retryable && $attempts < self::MAX_ATTEMPTS && function_exists('as_schedule_single_action') && $row->event_name !== 'PageView';
 
-    Staffetta_Events::update($id, [
+    Staffetta_Events::update($id, $extra + [
       'status'        => $can_retry ? 'retrying' : 'error',
       'attempts'      => $attempts,
       'http_code'     => $code ?: null,

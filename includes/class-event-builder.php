@@ -176,12 +176,16 @@ class Staffetta_Event_Builder
   /** Prezzo di vendita di un corso Tutor (lo sconto, se c'è, vince). */
   public static function tutor_course_price(int $course_id): float
   {
+    static $prices = [];
     if (! function_exists('tutor_utils') || ! method_exists(tutor_utils(), 'get_raw_course_price')) {
       return 0.0;
     }
-    $p    = tutor_utils()->get_raw_course_price($course_id);
-    $sale = (float) ($p->sale_price ?? 0);
-    return $sale > 0 ? $sale : (float) ($p->regular_price ?? 0);
+    if (! isset($prices[$course_id])) {
+      $p                    = tutor_utils()->get_raw_course_price($course_id);
+      $sale                 = (float) ($p->sale_price ?? 0);
+      $prices[$course_id]   = $sale > 0 ? $sale : (float) ($p->regular_price ?? 0);
+    }
+    return $prices[$course_id];
   }
 
   /**
