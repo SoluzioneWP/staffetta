@@ -175,9 +175,14 @@ class Staffetta_Tutor_Collector
 
   // --- Percorso d'acquisto ---
 
-  private static function checkout_page_id(): int
+  /** Pagina di checkout di Tutor (letta una volta per richiesta). */
+  public static function checkout_page_id(): int
   {
-    return class_exists('\Tutor\Ecommerce\CheckoutController') ? (int) \Tutor\Ecommerce\CheckoutController::get_page_id() : 0;
+    static $id = null;
+    if ($id === null) {
+      $id = class_exists('\Tutor\Ecommerce\CheckoutController') ? (int) \Tutor\Ecommerce\CheckoutController::get_page_id() : 0;
+    }
+    return $id;
   }
 
   /** Dati per staffetta.js: che pagina è e dove mandare gli eventi. */
@@ -193,7 +198,7 @@ class Staffetta_Tutor_Collector
       $page   = 'course';
       $course = (int) get_queried_object_id();
       $ids    = [$course];
-    } elseif (self::checkout_page_id() && is_page(self::checkout_page_id()) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    } elseif (self::is_checkout_page() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
       // In POST è la pagina che apre il pagamento (es. Paddle) dopo "Paga":
       // l'InitiateCheckout è già partito, qui non si ripete.
       $page   = 'checkout';
@@ -219,21 +224,33 @@ class Staffetta_Tutor_Collector
     return $cfg;
   }
 
-  /** Corsi nel carrello dell'utente collegato. */
-  private static function cart_course_ids(int $user_id): array
+  public static function is_checkout_page(): bool
   {
+    $id = self::checkout_page_id();
+    return $id > 0 && is_page($id);
+  }
+
+  /**
+   * Corsi nel carrello dell'utente collegato. Servono sia al Pixel sia a GA4
+   * nella stessa pagina: la query al carrello si fa una volta sola.
+   */
+  public static function cart_course_ids(int $user_id): array
+  {
+    static $carts = [];
     if (! $user_id || ! class_exists('\Tutor\Models\CartModel')) {
       return [];
     }
-    $items = (new \Tutor\Models\CartModel())->get_cart_items($user_id, false);
-    $ids   = [];
-    foreach ((array) $items as $item) {
-      $ids[] = (int) (is_object($item) ? ($item->ID ?? 0) : ($item['ID'] ?? 0));
+    if (! isset($carts[$user_id])) {
+      $ids = [];
+      foreach ((array) (new \Tutor\Models\CartModel())->get_cart_items($user_id, false) as $item) {
+        $ids[] = (int) (is_object($item) ? ($item->ID ?? 0) : ($item['ID'] ?? 0));
+      }
+      $carts[$user_id] = array_values(array_filter($ids));
     }
-    return array_values(array_filter($ids));
+    return $carts[$user_id];
   }
 
-  private static function is_course(int $id): bool
+  public static function is_course(int $id): bool
   {
     return $id > 0 && get_post_type($id) === tutor()->course_post_type && get_post_status($id) === 'publish';
   }
@@ -290,9 +307,7 @@ class Staffetta_Tutor_Collector
       exit;
     }
 
-    if (function_exists('fastcgi_finish_request')) {
-      fastcgi_finish_request();
-    }
+    Staffetta_Plugin::finish_request();
     Staffetta_Dispatcher::track($event, 'tutor', $ctx, self::ref($ids), false);
     exit;
   }

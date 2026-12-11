@@ -17,6 +17,7 @@ delete_option('staffetta_import_09_seen');
 delete_option('staffetta_import_lock');
 delete_option('swp_st_settings');
 delete_option('swp_st_log');
+delete_metadata('user', 0, '_staffetta_px', '', true);
 wp_clear_scheduled_hook('staffetta_daily_cleanup');
 
 if (function_exists('as_unschedule_all_actions')) {

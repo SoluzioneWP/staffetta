@@ -232,27 +232,9 @@ gtag('config',<?php echo wp_json_encode($id); ?>);
     return class_exists($class) && method_exists($class, 'get_page_id') ? (int) $class::get_page_id() : 0;
   }
 
-  private static function tutor_cart(int $user_id): array
-  {
-    if (! $user_id || ! class_exists('\Tutor\Models\CartModel')) {
-      return [];
-    }
-    $ids = [];
-    foreach ((array) (new \Tutor\Models\CartModel())->get_cart_items($user_id, false) as $item) {
-      $ids[] = (int) (is_object($item) ? ($item->ID ?? 0) : ($item['ID'] ?? 0));
-    }
-    return array_values(array_filter($ids));
-  }
-
-  private static function is_course(int $id): bool
-  {
-    return $id > 0 && get_post_type($id) === tutor()->course_post_type && get_post_status($id) === 'publish';
-  }
-
   private static function tutor_page(array $ga): array
   {
     $type     = tutor()->course_post_type;
-    $checkout = self::tutor_page_id('CheckoutController');
     $cart     = self::tutor_page_id('CartController');
     $ids      = [];
 
@@ -268,14 +250,14 @@ gtag('config',<?php echo wp_json_encode($id); ?>);
       }
       $term = is_tax() ? get_queried_object() : null;
       $ga['list'] = $term instanceof WP_Term ? html_entity_decode($term->name, ENT_QUOTES) : __('Corsi', 'staffetta');
-    } elseif ($checkout && is_page($checkout) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    } elseif (Staffetta_Tutor_Collector::is_checkout_page() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
       // In POST è la pagina del pagamento (es. Paddle) dopo "Paga": begin_checkout è già partito.
       $ga['page'] = 'begin_checkout';
       $direct     = (int) ($_GET['course_id'] ?? 0); // phpcs:ignore WordPress.Security.NonceVerification
-      $ids        = self::is_course($direct) ? [$direct] : self::tutor_cart(get_current_user_id());
+      $ids        = Staffetta_Tutor_Collector::is_course($direct) ? [$direct] : Staffetta_Tutor_Collector::cart_course_ids(get_current_user_id());
     } elseif ($cart && is_page($cart)) {
       $ga['page'] = 'view_cart';
-      $ids        = self::tutor_cart(get_current_user_id());
+      $ids        = Staffetta_Tutor_Collector::cart_course_ids(get_current_user_id());
     }
 
     if ($ga['page'] === '') {

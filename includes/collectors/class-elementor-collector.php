@@ -68,9 +68,7 @@ class Staffetta_Elementor_Collector
       continue;
     }
     flush();
-    if (function_exists('fastcgi_finish_request')) {
-      fastcgi_finish_request();
-    }
+    Staffetta_Plugin::finish_request();
     Staffetta_Dispatcher::track($event, 'elementor', $ctx, $ref, false);
   }
 
