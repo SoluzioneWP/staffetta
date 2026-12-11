@@ -147,6 +147,9 @@
     return function (e) {
       var u = e.name || '';
       if (u.indexOf('facebook.com/tr') === -1) return false;
+      // Con un indirizzo lungo il Pixel manda in POST (sendBeacon o fetch):
+      // l'indirizzo è senza parametri, vale l'ora di partenza.
+      if (u.indexOf('?') === -1) return e.startTime >= t0;
       return u.indexOf('eid=' + encodeURIComponent(id)) !== -1 ||
         (u.indexOf('ev=' + name + '&') !== -1 && e.startTime >= t0);
     };
@@ -226,7 +229,7 @@
     var sent = false;
 
     // Il PageView del server parte quando si sa se Pixel e GA4 sono usciti
-    // (al massimo 5 secondi per il Pixel e 10 per GA4, che raggruppa gli eventi, o subito se la pagina si chiude).
+    // (al massimo 10 secondi: il Pixel aspetta la sua libreria e la configurazione, GA4 raggruppa gli eventi; subito se la pagina si chiude).
     function send() {
       if (sent || px === '' || gs === '') return;
       sent = true;
@@ -243,7 +246,7 @@
     }
 
     if (px === '') {
-      netWait(pxTest('PageView', id, t0), 5000, function (ok) { px = ok ? 'seen' : 'unconfirmed'; send(); });
+      netWait(pxTest('PageView', id, t0), 10000, function (ok) { px = ok ? 'seen' : 'unconfirmed'; send(); });
     }
     if (gs === '') {
       // Il tag di Staffetta manda page_view solo con il consenso per GA4
@@ -466,7 +469,7 @@
     if (cfg.pixel && typeof window.fbq === 'function') {
       var t0 = now();
       window.fbq('track', name, data || {}, { eventID: id });
-      netWait(pxTest(name, id, t0), 5000, function (ok) {
+      netWait(pxTest(name, id, t0), 10000, function (ok) {
         logBrowser('browser', name, id, data, source || 'tutor', true, ok ? 'seen' : 'unconfirmed');
       });
     }
@@ -546,12 +549,33 @@
     }, true);
   }
 
+  /**
+   * Consenso al Pixel. Un fbq('consent','grant') messo in coda prima che
+   * fbevents.js sia caricato va perso: il Pixel resta in pausa e non manda
+   * niente, nemmeno il PageView. Succede a chi ha già accettato, perché
+   * staffetta.js arriva prima della libreria di Meta. Si ripete appena la
+   * libreria è pronta (fbq.callMethod), fino a 30 secondi.
+   */
+  function pxGrant() {
+    window.fbq('consent', 'grant');
+    if (window.fbq.callMethod) return;
+    var tries = 0;
+    var timer = setInterval(function () {
+      if (window.fbq && window.fbq.callMethod) {
+        clearInterval(timer);
+        window.fbq('consent', 'grant');
+      } else if (++tries >= 100) {
+        clearInterval(timer);
+      }
+    }, 300);
+  }
+
   function grant() {
     if (granted) return;
     granted = true;
     capture();
     if (cfg.pixel && cfg.consentRequired && typeof window.fbq === 'function') {
-      window.fbq('consent', 'grant');
+      pxGrant();
     }
     sendPageView();
     tutorPage();
